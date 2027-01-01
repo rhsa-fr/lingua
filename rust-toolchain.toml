@@ -1,0 +1,12 @@
+# The reference host ships a partially installed MSVC toolchain (`rustc.exe` is
+# missing and Visual Studio Build Tools is absent — see
+# docs/00-discovery/01-repository-audit.md, findings F-01/F-02). The GNU ABI
+# toolchain is complete and, together with `rust-lld` (see .cargo/config.toml),
+# reliably links on the space-containing user path of this machine.
+#
+# Pinning the full triple here keeps every developer on the same ABI; it is
+# also what the audit (D-01) decided for reproducible developer tooling.
+[toolchain]
+channel = "stable-x86_64-pc-windows-gnu"
+components = ["clippy", "rustfmt"]
+profile = "default"

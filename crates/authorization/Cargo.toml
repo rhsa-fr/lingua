@@ -1,0 +1,15 @@
+[package]
+name = "lingua-authorization"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "RBAC permissions and policy decisions. Pure policy, no HTTP, no secrets."
+
+[dependencies]
+serde = { workspace = true }
+uuid = { workspace = true }
+thiserror = { workspace = true }
+
+[lints]
+workspace = true

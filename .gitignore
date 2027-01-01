@@ -1,0 +1,62 @@
+# ─── Rust ────────────────────────────────────────────────────────────────────
+/target/
+**/target/
+*.rs.bk
+*.pdb
+*.profraw
+*.profdata
+
+# ─── Dioxus ──────────────────────────────────────────────────────────────────
+/.dioxus/
+**/.dioxus/
+/dist/
+**/dist/
+.dioxus/
+
+# ─── Environment & secrets ──────────────────────────────────────────────────
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+!**/secrets/.gitkeep
+
+# ─── Database artefacts ─────────────────────────────────────────────────────
+*.sqlite
+*.sqlite3
+*.db
+pgdata/
+.volumes/
+
+# ─── Node / assets tooling (NOT an application runtime) ─────────────────────
+node_modules/
+pnpm-lock.yaml.bak
+
+# ─── Android / iOS build output ─────────────────────────────────────────────
+*.apk
+*.aab
+*.ipa
+.gradle/
+**/gen/android/.gradle/
+**/gen/android/app/build/
+**/gen/apple/build/
+local.properties
+captures/
+
+# ─── IDE / OS ───────────────────────────────────────────────────────────────
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json.example
+*.iml
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ─── Logs & temp ────────────────────────────────────────────────────────────
+*.log
+/tmp/
+/target-logs/
+coverage/
+tarpaulin-report.*

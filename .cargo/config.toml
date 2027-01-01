@@ -1,0 +1,63 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Lingua — Cargo configuration
+#
+# Why this file exists:
+#   The reference Windows development machine has a broken MSVC toolchain and no
+#   Visual Studio Build Tools, so we build with the GNU ABI toolchain. The MinGW
+#   `ld.exe` shipped on this machine cannot resolve paths containing a space
+#   (e.g. "C:\Users\HYPE AMD\..."), which breaks every link step.
+#
+#   `rust-lld` (bundled with Rust) links PE/COFF correctly and accepts those
+#   paths. Verified in Phase 0: a `cargo new` binary compiled and ran.
+#
+#   See docs/00-discovery/01-repository-audit.md findings F-01 and F-02.
+#
+# Scope: this section only affects the `windows-gnu` host target, so Linux and
+#   macOS CI runners are untouched.
+# ─────────────────────────────────────────────────────────────────────────────
+
+[target.x86_64-pc-windows-gnu]
+linker = "rust-lld"
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Android (Phase 6)
+#
+# Linker paths are machine-specific, so they are NOT hard-coded here. Export them
+# from `scripts/android-env.ps1` (Windows) or `scripts/android-env.sh` (Linux/CI),
+# which set CARGO_TARGET_<TRIPLE>_LINKER to the NDK clang wrapper.
+#
+# 16 KB page size is required by Google Play for apps targeting Android 15+.
+# ─────────────────────────────────────────────────────────────────────────────
+
+[target.aarch64-linux-android]
+rustflags = ["-C", "link-arg=-Wl,-z,max-page-size=16384"]
+
+[target.armv7-linux-androideabi]
+rustflags = ["-C", "link-arg=-Wl,-z,max-page-size=16384"]
+
+[target.x86_64-linux-android]
+rustflags = ["-C", "link-arg=-Wl,-z,max-page-size=16384"]
+
+[target.i686-linux-android]
+rustflags = ["-C", "link-arg=-Wl,-z,max-page-size=16384"]
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Build hygiene
+# ─────────────────────────────────────────────────────────────────────────────
+
+[build]
+# Fail fast on warnings only in CI; locally we keep warnings visible but non-fatal
+# so `cargo check` stays useful during iteration.
+incremental = true
+
+[term]
+verbose = false
+color = "auto"
+
+[net]
+retry = 3
+
+[registries.crates-io]
+protocol = "sparse"

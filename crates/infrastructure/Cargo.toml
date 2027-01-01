@@ -1,0 +1,22 @@
+[package]
+name = "lingua-infrastructure"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Infrastructure adapters implementing the ports declared by the application layer."
+
+[dependencies]
+lingua-domain = { workspace = true }
+lingua-application = { workspace = true }
+lingua-authentication = { workspace = true }
+sqlx = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }
+rand = { workspace = true }
+sha2 = { workspace = true }
+tokio = { workspace = true }
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

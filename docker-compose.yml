@@ -1,0 +1,140 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Lingua — development infrastructure
+#
+# Scope: local development and integration tests ONLY.
+#   Production uses a separate manifest under infra/deployment/ (not this file).
+#
+# Usage:
+#   docker compose up -d              # start postgres, valkey, minio, mailpit
+#   docker compose ps                 # check health
+#   docker compose down               # stop, keep volumes
+#   docker compose down -v            # stop and DELETE data (destructive!)
+#
+# Credentials here are development-only and intentionally weak. They must never
+# be reused outside local development. See .env.example.
+# ─────────────────────────────────────────────────────────────────────────────
+
+name: lingua
+
+services:
+  # ── PostgreSQL 17 ─────────────────────────────────────────────────────────
+  postgres:
+    image: postgres:17-alpine
+    container_name: lingua-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: lingua
+      POSTGRES_PASSWORD: lingua_dev_password
+      POSTGRES_DB: lingua
+      # Deterministic collation so name ordering matches CI.
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C.UTF-8"
+      TZ: UTC
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      # Creates the test database on first boot only.
+      - ./infra/docker/postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lingua -d lingua"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    command:
+      - postgres
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
+      - pg_stat_statements.track=all
+      - -c
+      - log_min_duration_statement=200
+      - -c
+      - max_connections=100
+    networks:
+      - lingua
+
+  # ── Valkey 8 (Redis-compatible cache + job queue) ─────────────────────────
+  valkey:
+    image: valkey/valkey:8-alpine
+    container_name: lingua-valkey
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - valkey_data:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    command: ["valkey-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    networks:
+      - lingua
+
+  # ── MinIO (S3-compatible object storage for media/audio) ──────────────────
+  minio:
+    image: minio/minio:latest
+    container_name: lingua-minio
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: lingua_minio
+      MINIO_ROOT_PASSWORD: lingua_minio_password
+    ports:
+      - "9000:9000"   # S3 API
+      - "9001:9001"   # web console
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    command: ["server", "/data", "--console-address", ":9001"]
+    networks:
+      - lingua
+
+  # Creates the media bucket once MinIO is reachable. Idempotent.
+  minio-init:
+    image: minio/mc:latest
+    container_name: lingua-minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set local http://minio:9000 lingua_minio lingua_minio_password &&
+      mc mb --ignore-existing local/lingua-media &&
+      mc anonymous set none local/lingua-media &&
+      echo 'minio bucket ready'
+      "
+    networks:
+      - lingua
+
+  # ── Mailpit (SMTP sink for local email testing) ───────────────────────────
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: lingua-mailpit
+    restart: unless-stopped
+    ports:
+      - "1025:1025"   # SMTP
+      - "8025:8025"   # web UI
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: 1
+      MP_SMTP_AUTH_ALLOW_INSECURE: 1
+    networks:
+      - lingua
+
+volumes:
+  postgres_data:
+    name: lingua_postgres_data
+  valkey_data:
+    name: lingua_valkey_data
+  minio_data:
+    name: lingua_minio_data
+
+networks:
+  lingua:
+    name: lingua_net
+    driver: bridge

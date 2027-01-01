@@ -1,0 +1,13 @@
+[package]
+name = "lingua-spaced-repetition"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Deterministic review scheduling. Baseline SM-2; algorithm selection behind a trait."
+
+[dependencies]
+chrono = { workspace = true }
+
+[lints]
+workspace = true
