@@ -30,8 +30,8 @@ import { MascotScene } from "@/components/mascot-scene";
 import { Reveal } from "@/components/reveal";
 
 const HIGHLIGHTS = [
-  "Penilaian jujur di server",
-  "XP & streak tersimpan",
+  "Penilaian yang jujur",
+  "Poin & hari beruntun tersimpan",
   "Mulai dari satu pelajaran",
   "Bisa dari ponsel",
 ];
@@ -39,7 +39,7 @@ const HIGHLIGHTS = [
 const SLOW_LEARNING_POINTS = [
   {
     icon: Clock,
-    title: "Sesi singkat",
+    title: "Belajar singkat",
     description:
       "Satu pelajaran bisa diselesaikan dalam sekali duduk, tanpa harus menyiapkan waktu berjam-jam.",
     tile: "bg-sky-soft text-[#075985] border-[#bfe8ff]",
@@ -48,7 +48,7 @@ const SLOW_LEARNING_POINTS = [
     icon: CheckCircle2,
     title: "Umpan balik jelas",
     description:
-      "Skor, jawaban benar, dan XP langsung terlihat setelah jawaban dikirim ke server.",
+      "Skor, jawaban benar, dan poin langsung terlihat setelah kamu menjawab.",
     tile: "bg-[#effdf3] text-[#15803d] border-[#c9f5d3]",
   },
   {
@@ -93,8 +93,9 @@ export default function HomePage() {
             </h1>
 
             <p className="mt-6 max-w-lg text-pretty text-base leading-relaxed text-ink-soft sm:text-lg">
-              Pilih kursus, jawab latihan singkat, dan kumpulkan XP sambil
-              menjaga streak. Semua progresmu tercatat rapi di satu tempat.
+              Pilih kursus, jawab latihan singkat, dan kumpulkan poin sambil
+              menjaga semangat belajar tiap hari. Semua progresmu tercatat rapi
+              di satu tempat.
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -178,8 +179,8 @@ export default function HomePage() {
               </h2>
               <p className="mt-4 max-w-xl text-pretty leading-relaxed text-ink-soft">
                 Tidak semua orang punya waktu berjam-jam. Lingua dirancang untuk
-                sesi singkat: pilih pelajaran, jawab soal, lihat hasilnya, lalu
-                kembali lagi saat kamu siap.
+                belajar singkat: pilih pelajaran, jawab soal, lihat hasilnya,
+                lalu kembali lagi saat kamu siap.
               </p>
 
               <ul className="mt-6 grid gap-3">
@@ -269,9 +270,9 @@ export default function HomePage() {
                 <span className="text-grape">bukan bikin bosan.</span>
               </h2>
               <p className="mt-4 text-pretty leading-relaxed text-ink-soft">
-                Delapan format latihan tersedia di pelajaran. Jawaban dikirim ke
-                server untuk dinilai, sementara latihan ucapan dicatat sebagai
-                bagian dari proses belajar.
+                Ada delapan jenis latihan di pelajaran. Setiap jawaban
+                diperiksa dengan teliti, sedangkan latihan ucapan dicatat
+                sebagai bagian dari proses belajar.
               </p>
             </div>
             <span className="inline-flex items-center gap-2 rounded-full bg-grape-soft px-3.5 py-1.5 text-xs font-extrabold text-grape-deep">

@@ -3,19 +3,20 @@
 | Field | Nilai |
 | --- | --- |
 | Dokumen | `docs/03-database/database-design.md` |
-| Versi | 1.0 (Phase 1 — Documentation First) |
-| Tanggal | 2026-12-08 (Asia/Jakarta) |
+| Versi | 1.3 (revisi implementasi akun, kosakata & review, ilustrasi & konten Arab, 2027-01-01) |
+| Tanggal | 2026-12-08 (Asia/Jakarta); direvisi 2027-01-01 dan 2027-01-02 |
 | Cakupan | Skema relasional, tipe, constraint, foreign key, index, kebijakan JSONB |
 | Database | PostgreSQL 17 |
-| Akses data | SQLx 0.9.1 (`sqlx::query!`/`query_as!`, `sqlx::migrate!`) |
-| Status | **Dokumen desain — belum ada satu pun file migration yang dibuat** |
-| Dokumen terkait | [`entity-relationship.md`](./entity-relationship.md) · [`database-indexing.md`](./database-indexing.md) · [`database-migrations.md`](./database-migrations.md) · [`seed-data.md`](./seed-data.md) · [`../adr/0004-postgresql-database.md`](../adr/0004-postgresql-database.md) |
+| Akses data | SQLx 0.9.1 (`sqlx::query`, `sqlx::migrate!`) |
+| Status | **Konsep + implementasi bertahap** — migration `0001`–`0005` ada di `migrations/`; tabel di luar §17 belum dimigrasi |
+| Dokumen terkait | [`entity-relationship.md`](./entity-relationship.md) · [`database-indexing.md`](./database-indexing.md) · [`database-migrations.md`](./database-migrations.md) · [`seed-data.md`](./seed-data.md) · [`../adr/0009-account-review-exercises.md`](../adr/0009-account-review-exercises.md) · [`../adr/0010-illustrations-rtl-content.md`](../adr/0010-illustrations-rtl-content.md) |
 
-> **Pernyataan status.** Seluruh DDL di dokumen ini bersifat **konseptual**.
-> Repository belum memiliki direktori `migrations/` dan tidak ada migration yang
-> pernah dijalankan. Tidak ada klaim bahwa skema ini sudah ada di database mana pun.
-> DDL di sini adalah spesifikasi yang akan diterjemahkan menjadi file migration
-> sesuai urutan di [`database-migrations.md`](./database-migrations.md).
+> **Pernyataan status.** DDL di dokumen ini adalah **spesifikasi konseptual**.
+> Implementasi nyata ada di `migrations/0001_identity.sql`–`0005_lesson_illustrations.sql`
+> dan dijalankan otomatis oleh `sqlx::migrate!` saat startup/test. Bagian **§17**
+> mencatat tabel yang sudah dimigrasi beserta deviasi dari draf (lihat juga
+> [ADR-0009](../adr/0009-account-review-exercises.md)); tabel yang belum ada di §17
+> tetap rencana dan tidak boleh diklaim sudah terpasang.
 
 ---
 
@@ -2477,7 +2478,8 @@ Dokumen ini dan implementasinya dinyatakan memenuhi syarat bila:
 - [ ] Tidak ada tabel/kolom yang menyatakan ekuivalensi CEFR↔JLPT↔TOPIK↔HSK.
 - [ ] Nama tabel dan kolom identik dengan `entity-relationship.md`, `database-indexing.md`,
       dan `seed-data.md`.
-- [ ] Belum ada klaim bahwa migration sudah dijalankan.
+- [x] Implementasi migration dicatat jujur di §17 (tidak mengklaim seluruh 57 tabel
+      sudah dimigrasi).
 
 ---
 
@@ -2494,4 +2496,75 @@ Dokumen ini dan implementasinya dinyatakan memenuhi syarat bila:
 - RFC 9562 — UUID versi 7: <https://www.rfc-editor.org/rfc/rfc9562>
 - SQLx — types PostgreSQL: <https://docs.rs/sqlx/latest/sqlx/postgres/types/index.html>
 - `uuid` crate — `Uuid::now_v7`: <https://docs.rs/uuid/latest/uuid/struct.Uuid.html#method.now_v7>
-- ADR terkait: [`../adr/0004-postgresql-database.md`](../adr/0004-postgresql-database.md)
+- ADR terkait: [`../adr/0009-account-review-exercises.md`](../adr/0009-account-review-exercises.md)
+
+---
+
+## 17. Implementasi Migration Saat Ini
+
+Sumber kebenaran skema aktual adalah file di `migrations/` (append-only; migration
+yang sudah dijalankan tidak boleh diedit). Per 2027-01-01:
+
+| Migration | Isi utama |
+| --- | --- |
+| `0001_identity.sql` | `users`, `user_profiles`, `sessions`, `refresh_tokens`, `email_verifications`; partial index soft delete dan trigger `updated_at` |
+| `0002_content.sql` | `languages`, `media_assets`, `learning_paths`, `courses`, `units`, `lessons`, `lesson_versions`, `lesson_blocks`, `exercises`, `exercise_options`, `user_learning_languages` (subset konten yang dibutuhkan slice katalog/lesson) |
+| `0003_progress.sql` | `course_enrollments`, `lesson_attempts`, `exercise_attempts`, `lesson_completions`, `user_activity_logs`, `xp_transactions` (append-only), `user_xp_totals`, `user_streaks` |
+| `0004_account_vocabulary_review.sql` | `user_preferences`, `password_reset_tokens`, `rate_limit_counters`, `vocabulary_entries`, `user_vocabulary`, `review_cards`, `review_schedules`, `review_history` |
+| `0005_lesson_illustrations.sql` | Kolom nullable `vocabulary_entries.illustration_key` dengan CHECK kebab-case 1–64 karakter (`ck_vocabulary_entries__illustration_key`); kunci ilustrasi blok disimpan opsional di `lesson_blocks.payload` (JSONB) tanpa perubahan DDL |
+
+Detail `0004` sesuai implementasi:
+
+- `user_preferences` menyimpan `timezone`, `daily_goal_minutes`, `new_cards_per_day`,
+  `review_cards_per_day`, `ui_locale`, `theme`, `reduced_motion`, `audio_autoplay`,
+  `show_romanization`; constraint `CHECK` untuk rentang/pola sama dengan validasi API.
+- `password_reset_tokens` mengikuti pola token verifikasi: hanya `token_hash`
+  (SHA-256), `expires_at > issued_at`, `consumed_at`; index `user_id`.
+- `rate_limit_counters` (`bucket_key` PK, `window_started_at`, `request_count`)
+  adalah fixed-window store sementara sampai Redis/Valkey di-wire; baris boleh
+  dipangkas kapan saja.
+- `vocabulary_entries` menyimpan istilah, bacaan/romanisasi, definisi + locale,
+  contoh kalimat/terjemahan, `audio_media_id` (FK `SET NULL`), `created_by`
+  (`SET NULL`); unique index parsial `(language_id, lower(term),
+  coalesce(lower(reading), '')) WHERE deleted_at IS NULL`.
+- `user_vocabulary` unik per `(user_id, vocabulary_entry_id)` selama belum dihapus;
+  `source` ∈ `lesson|manual|import`; `mastery_level` 0–5.
+- `review_cards` menyimpan state SM-2 (`ease_factor` 1.30–3.00, `interval_days`
+  0–3650, `repetitions`, `lapses`, `due_at`, `last_reviewed_at`, `suspended_at`)
+  dengan index parsial `(user_id, due_at) WHERE suspended_at IS NULL`.
+- `review_schedules` materialisasi jadwal harian dengan constraint
+  `due_date = (due_at AT TIME ZONE 'UTC')::date` dan unique `(review_card_id, due_date)`.
+- `review_history` append-only (trigger `prevent_mutation()` pada `UPDATE`/`DELETE`)
+  menyimpan grade 0–5, `response_ms`, interval/ease sebelum-sesudah, dan index
+  `(user_id, reviewed_at DESC)`.
+- Trigger `set_updated_at()` dipasang pada `user_preferences`,
+  `vocabulary_entries`, `user_vocabulary`, `review_cards`, `review_schedules`.
+
+Detail `0005` sesuai implementasi
+([ADR-0010](../adr/0010-illustrations-rtl-content.md)):
+
+- `vocabulary_entries.illustration_key text NULL` dengan constraint
+  `ck_vocabulary_entries__illustration_key` (pola kebab-case
+  `^[a-z0-9]+(-[a-z0-9]+)*$`, panjang 1–64 karakter). Kolom mutable sehingga seed
+  dapat mengisi/meng-backfill kunci; migration lama tidak diedit.
+- `lesson_blocks.payload` boleh memuat `illustration_key` di samping `entry_ids`
+  yang sudah ada (tanpa DDL baru karena payload JSONB). Kunci adalah referensi
+  logis ke katalog SVG lokal `apps/web`, bukan FK ke `media_assets`.
+- Tidak ada tabel atau indeks baru.
+
+Deviasi yang disepakati terhadap draf konseptual dan dicatat di
+[ADR-0009](../adr/0009-account-review-exercises.md):
+
+1. `user_preferences.timezone` ditambahkan agar target/streak/review mengikuti
+   kalender lokal learner.
+2. Rate limiter auth memakai `rate_limit_counters` di PostgreSQL, bukan
+   Redis/Valkey, sampai adapter cache benar-benar terpasang.
+3. `vocabulary_entries.level_id` dihilangkan karena `language_levels` belum ada
+   (kebijakan sama dengan `courses.level_id` di migration 0002).
+4. `new_cards_per_day` disimpan sebagai preferensi tetapi belum memisahkan antrean
+   kartu baru vs review.
+
+Seed development (`fixtures/seed_dev.sql`) **tidak** berada di migration dan tidak
+pernah dijalankan otomatis di produksi; seed berisi akun demo, 3 bahasa
+(Jepang, Korea, Arab), 3 kursus, 11 pelajaran, kosakata terstruktur dengan
+`illustration_key`, dan exercise hingga `0738`.

@@ -5,7 +5,7 @@
 | Dokumen | `docs/02-architecture/architecture-decisions.md` |
 | Versi | 1.0 (Phase 1 — Documentation First) |
 | Tanggal | 2026-12-07 (Asia/Jakarta) |
-| Status | **Direncanakan — belum ada kode aplikasi** |
+| Status | **Sebagian terimplementasi** — indeks historis; keputusan aktif ada di file ADR (`docs/adr/`) |
 | Sifat | Indeks navigasi + ringkasan. **Sumber kebenaran tiap keputusan adalah file ADR-nya.** |
 
 > **Cara membaca dokumen ini.** Dokumen ini adalah *peta*, bukan pengganti. Untuk setiap
@@ -61,6 +61,9 @@ sebagai contoh acuan.
 | **0001** | Rust-first architecture | Accepted | Satu bahasa untuk server, web, admin, mobile. Modular monolith. Domain bebas framework. | [`../adr/0001-rust-first-architecture.md`](../adr/0001-rust-first-architecture.md) |
 | **0002** | Dioxus framework (0.7.10) | Accepted | Pin `=0.7.10`. Menolak 0.8 alpha/beta. Android prioritas; iOS deferred ke CI macOS. | [`../adr/0002-dioxus-framework.md`](../adr/0002-dioxus-framework.md) |
 | **0003** | Axum backend + satu proses SSR | Accepted | Satu binary: `dioxus::serve` + router Axum. REST `/api/v1` kontrak utama. Server Function bukan kontrak mobile. | [`../adr/0003-axum-backend.md`](../adr/0003-axum-backend.md) |
+| **0008** | HeroUI v3, Motion, dan Visual Clay untuk web learner | Accepted | `@heroui/react` + `@heroui/styles` 3.2.9, Motion, NumberFlow, sonner, canvas-confetti, ilustrasi SVG lokal. Menggantikan rencana UI kit awal; web learner pindah ke Next.js (ADR-0002). | [`../adr/0008-heroui-web-ui-stack.md`](../adr/0008-heroui-web-ui-stack.md) |
+| **0009** | Akun lengkap, review SM-2, dan tipe latihan baru | Accepted | Verifikasi/reset/ganti password + email adapter + rate limit PostgreSQL; profil/preferensi + batas hari lokal; review SM-2 + kuota harian; `match_pairs`/`order_tokens` dinilai server. | [`../adr/0009-account-review-exercises.md`](../adr/0009-account-review-exercises.md) |
+| **0010** | Bahasa Arab RTL, kosakata terstruktur, dan ilustrasi pembelajaran | Accepted | Tambah bahasa Arab RTL + lengkapi 4 pelajaran Korea; `vocabulary_entries.illustration_key` (migration 0005); DTO memuat `vocabulary`, `illustration_key`, `language_code`, `text_direction`; ilustrasi SVG lokal, `SpeechSynthesis` di perangkat, animasi menghormati reduced-motion. | [`../adr/0010-illustrations-rtl-content.md`](../adr/0010-illustrations-rtl-content.md) |
 
 ### 3.2 ADR yang direncanakan (belum ditulis)
 

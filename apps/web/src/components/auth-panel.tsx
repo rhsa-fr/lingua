@@ -12,12 +12,12 @@ import { Mascot } from "@/components/mascot";
 const BENEFITS = [
   {
     icon: ShieldCheck,
-    title: "Penilaian jujur di server",
-    description: "Setiap jawaban dinilai server, bukan ditebak browser.",
+    title: "Penilaian yang jujur",
+    description: "Setiap jawaban diperiksa dengan teliti, jadi skormu selalu adil.",
   },
   {
     icon: Flame,
-    title: "XP & streak tersimpan",
+    title: "Poin & hari beruntun tersimpan",
     description: "Progres tiap pelajaran tercatat di akunmu.",
   },
   {
@@ -28,8 +28,8 @@ const BENEFITS = [
 ];
 
 const MOBILE_BADGES = [
-  { icon: ShieldCheck, label: "Dinilai server" },
-  { icon: Flame, label: "XP & streak" },
+  { icon: ShieldCheck, label: "Dinilai adil" },
+  { icon: Flame, label: "Poin & hari beruntun" },
   { icon: Languages, label: "Bahasa Indonesia" },
 ];
 
@@ -46,7 +46,7 @@ export function AuthPanel({
 }) {
   return (
     <main className="mx-auto grid w-full max-w-6xl flex-1 items-center gap-10 px-4 py-10 md:px-8 lg:grid-cols-[1fr_0.95fr] lg:gap-14 lg:py-16">
-      <section className="mx-auto w-full max-w-md animate-rise">
+      <section className="mx-auto w-full max-w-md min-w-0 animate-rise">
         <Link
           href="/"
           className="inline-flex min-h-10 items-center gap-1.5 rounded-full px-2 text-sm font-bold text-ink-soft transition-colors hover:text-grape focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-grape/30"
@@ -116,7 +116,7 @@ export function AuthPanel({
             </span>
             <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-[11px] font-bold text-white/85">
               <ShieldCheck className="size-3.5 text-sun" />
-              Dinilai server
+              Dinilai adil
             </span>
           </div>
           <h2 className="mt-5 max-w-sm font-display text-4xl leading-[0.98] font-extrabold xl:text-5xl">

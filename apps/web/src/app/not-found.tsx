@@ -28,7 +28,7 @@ const QUICK_LINKS = [
   {
     href: "/dashboard",
     label: "Progres saya",
-    description: "Lihat XP, level, dan streak",
+    description: "Lihat poin, level, dan hari beruntun",
     icon: BarChart3,
     tile: "bg-sky-soft text-[#075985] border-[#bfe8ff]",
   },
@@ -60,7 +60,7 @@ export default function NotFound() {
             <div className="flex flex-wrap justify-center gap-2 sm:justify-start">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-grape-soft px-3 py-1.5 text-[11px] font-extrabold text-grape-deep">
                 <SearchX className="size-3.5" />
-                Error 404
+                404
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-lime/60 px-3 py-1.5 text-[11px] font-extrabold text-ink">
                 Halaman tidak ditemukan
@@ -100,14 +100,14 @@ export default function NotFound() {
           <p className="text-center text-xs font-extrabold tracking-wide text-ink-soft uppercase sm:text-left">
             Atau lanjutkan ke halaman ini
           </p>
-          <div className="mt-3 grid gap-3 sm:grid-cols-3">
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
             {QUICK_LINKS.map((item) => {
               const Icon = item.icon;
               return (
                 <Link
                   key={item.href}
                   href={item.href}
-                  className="group flex items-center gap-3 rounded-2xl border-2 border-line/80 bg-paper/60 p-3 transition-colors hover:border-grape/30 hover:bg-grape-soft/60 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-grape/30"
+                  className="group flex min-w-0 items-center gap-3 rounded-2xl border-2 border-line/80 bg-paper/60 p-3 transition-colors hover:border-grape/30 hover:bg-grape-soft/60 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-grape/30"
                 >
                   <span
                     className={`flex size-10 shrink-0 items-center justify-center rounded-xl border-2 ${item.tile}`}

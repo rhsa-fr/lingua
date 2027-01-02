@@ -27,7 +27,7 @@ export const metadata: Metadata = {
     template: "%s · Lingua",
   },
   description:
-    "Pilih kursus bahasa asing, kerjakan latihan singkat, dan kumpulkan XP sambil menjaga streak belajarmu.",
+    "Pilih kursus bahasa asing, kerjakan latihan singkat, dan kumpulkan poin sambil menjaga semangat belajar tiap hari.",
 };
 
 export const viewport: Viewport = {

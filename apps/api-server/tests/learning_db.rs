@@ -1,7 +1,8 @@
 //! Catalog and lesson progress against a real PostgreSQL database.
 //!
 //! Runs only when `TEST_DATABASE_URL` is set, so a machine without a database
-//! still passes instead of silently skipping assertions inside a green suite.
+//! still passes. When the variable is set, connection, migration and seed
+//! failures panic instead of silently turning the suite green.
 //! Tests share one database, so they take a process-wide lock.
 
 use std::sync::{Arc, OnceLock};
@@ -26,12 +27,20 @@ async fn lock() -> MutexGuard<'static, ()> {
 }
 
 const COURSE_JA: &str = "018f0000-0000-7000-8000-000000000201";
+const COURSE_KO: &str = "018f0000-0000-7000-8000-000000000202";
+const COURSE_AR: &str = "018f0000-0000-7000-8000-000000000203";
 const LESSON_SALAM: &str = "018f0000-0000-7000-8000-000000000401";
+const LESSON_SALAM_ARAB: &str = "018f0000-0000-7000-8000-000000000408";
 
 async fn test_state() -> Option<(AppState, PgPool)> {
     let url = std::env::var("TEST_DATABASE_URL").ok()?;
-    let database = Database::connect(&url, 4).await.ok()?;
-    database.migrate().await.ok()?;
+    let database = Database::connect(&url, 4).await.unwrap_or_else(|error| {
+        panic!("TEST_DATABASE_URL is set but connection failed: {error:?}")
+    });
+    database
+        .migrate()
+        .await
+        .unwrap_or_else(|error| panic!("database migrations failed: {error:?}"));
     let pool = database.pool().clone();
     sqlx::query(
         "TRUNCATE users, languages, media_assets, learning_paths, courses, units, lessons, \
@@ -41,11 +50,11 @@ async fn test_state() -> Option<(AppState, PgPool)> {
     )
     .execute(&pool)
     .await
-    .ok()?;
+    .unwrap_or_else(|error| panic!("test database reset failed: {error:?}"));
     sqlx::raw_sql(include_str!("../../../fixtures/seed_dev.sql"))
         .execute(&pool)
         .await
-        .ok()?;
+        .unwrap_or_else(|error| panic!("seed_dev.sql failed to apply: {error:?}"));
 
     let mut config = Config::for_tests();
     config.database_url = Some(url);
@@ -132,7 +141,14 @@ async fn catalog_is_public_and_never_exposes_answer_keys() {
     let (status, body) = request(&state, "GET", "/api/v1/languages", None, None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let languages: Value = serde_json::from_str(&body).unwrap();
-    assert_eq!(languages["total"], 2);
+    assert_eq!(languages["total"], 3);
+    let items = languages["items"].as_array().unwrap();
+    let arabic = items
+        .iter()
+        .find(|language| language["code"] == "ar")
+        .expect("Arabic language seeded");
+    assert_eq!(arabic["text_direction"], "rtl");
+    assert_eq!(arabic["name_native"], "العربية");
 
     let (status, body) = request(
         &state,
@@ -159,7 +175,103 @@ async fn catalog_is_public_and_never_exposes_answer_keys() {
     assert!(!body.contains("is_correct"), "answer keys leaked: {body}");
     assert!(!body.contains("correct_option"));
     let lesson: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(lesson["language_code"], "ja");
+    assert_eq!(lesson["text_direction"], "ltr");
     assert_eq!(lesson["exercises"].as_array().unwrap().len(), 3);
+}
+
+#[tokio::test]
+async fn arabic_course_exposes_rtl_and_structured_vocabulary() {
+    let _guard = lock().await;
+    let Some((state, _pool)) = test_state().await else {
+        return;
+    };
+
+    let (status, body) = request(
+        &state,
+        "GET",
+        &format!("/api/v1/courses/{COURSE_AR}"),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let course: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(course["units"].as_array().unwrap().len(), 2);
+    assert_eq!(course["course"]["lesson_count"], 4);
+    assert_eq!(course["course"]["slug"], "arabic-a1");
+
+    let (status, body) = request(
+        &state,
+        "GET",
+        &format!("/api/v1/courses/{COURSE_KO}"),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let korean: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(korean["units"].as_array().unwrap().len(), 2);
+    assert_eq!(korean["course"]["lesson_count"], 4);
+
+    let (status, body) = request(
+        &state,
+        "GET",
+        &format!("/api/v1/lessons/{LESSON_SALAM_ARAB}"),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(!body.contains("is_correct"), "answer keys leaked: {body}");
+    let lesson: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(lesson["language_code"], "ar");
+    assert_eq!(lesson["text_direction"], "rtl");
+    assert_eq!(lesson["exercises"].as_array().unwrap().len(), 3);
+
+    let blocks = lesson["blocks"].as_array().unwrap();
+    let text_block = blocks
+        .iter()
+        .find(|block| block["block_type"] == "text")
+        .expect("text block");
+    assert_eq!(text_block["illustration_key"], "salam");
+
+    let vocabulary_block = blocks
+        .iter()
+        .find(|block| block["block_type"] == "vocabulary_list")
+        .expect("vocabulary block");
+    assert_eq!(vocabulary_block["illustration_key"], "salam");
+    let vocabulary = vocabulary_block["vocabulary"].as_array().unwrap();
+    assert_eq!(vocabulary.len(), 5);
+    assert_eq!(vocabulary[0]["term"], "السلام عليكم");
+    assert_eq!(vocabulary[0]["illustration_key"], "salam");
+    assert!(
+        vocabulary
+            .iter()
+            .all(|item| item["illustration_key"].is_string())
+    );
+
+    // Existing seed blocks also resolve structured vocabulary cards even when
+    // the block itself predates the illustration metadata.
+    let (status, body) = request(
+        &state,
+        "GET",
+        "/api/v1/lessons/018f0000-0000-7000-8000-000000000402",
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let japanese: Value = serde_json::from_str(&body).unwrap();
+    let blocks = japanese["blocks"].as_array().unwrap();
+    let vocabulary_block = blocks
+        .iter()
+        .find(|block| block["block_type"] == "vocabulary_list")
+        .expect("Japanese vocabulary block");
+    let vocabulary = vocabulary_block["vocabulary"].as_array().unwrap();
+    assert_eq!(vocabulary.len(), 3);
+    assert_eq!(vocabulary[0]["term"], "私");
+    assert_eq!(vocabulary[0]["illustration_key"], "self-intro");
 }
 
 #[tokio::test]

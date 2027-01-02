@@ -34,8 +34,8 @@ const STEPS: {
     icon: PenLine,
     title: "Kerjakan latihan singkat",
     description:
-      "Jawab pilihan ganda atau ketik jawabanmu. Server menilai setiap jawaban agar hasilnya konsisten.",
-    chips: ["Pilihan ganda & isian", "Dinilai di server"],
+      "Jawab pilihan ganda atau ketik jawabanmu. Setiap jawaban diperiksa dengan cara yang sama agar hasilnya adil.",
+    chips: ["Pilihan ganda & isian", "Dinilai adil"],
     tile: "bg-coral-soft text-coral-deep border-[#ffd2c4]",
     number: "02",
   },
@@ -43,8 +43,8 @@ const STEPS: {
     icon: TrendingUp,
     title: "Lihat progresmu naik",
     description:
-      "Pelajaran yang lulus menambah XP, menjaga streak, dan memperbarui progres kursusmu.",
-    chips: ["XP & level", "Streak harian"],
+      "Pelajaran yang selesai menambah poin, menjaga hari beruntun, dan memperbarui progres kursusmu.",
+    chips: ["Poin & level", "Hari beruntun"],
     tile: "bg-sky-soft text-[#075985] border-[#bfe8ff]",
     number: "03",
   },
@@ -54,8 +54,8 @@ const JOURNEY: { icon: LucideIcon; label: string; hint: string }[] = [
   { icon: Compass, label: "Pilih kursus", hint: "Katalog" },
   { icon: UserPlus, label: "Ikuti kursus", hint: "Sekali klik" },
   { icon: PenLine, label: "Jawab soal", hint: "Per pelajaran" },
-  { icon: ShieldCheck, label: "Dinilai server", hint: "Skor & XP" },
-  { icon: TrendingUp, label: "Progres naik", hint: "Dashboard" },
+  { icon: ShieldCheck, label: "Dinilai adil", hint: "Skor & poin" },
+  { icon: TrendingUp, label: "Progres naik", hint: "Halaman progres" },
 ];
 
 export function LandingSteps() {
@@ -76,7 +76,7 @@ export function LandingSteps() {
               <span className="text-grape">hari ini.</span>
             </h2>
             <p className="mt-4 text-pretty leading-relaxed text-ink-soft">
-              Tidak perlu sesi belajar yang panjang. Satu pelajaran singkat
+              Tidak perlu waktu belajar yang panjang. Satu pelajaran singkat
               sudah cukup untuk memulai kebiasaan.
             </p>
           </div>

@@ -100,6 +100,31 @@ fn openapi_document_lists_every_mounted_route() {
         "/health/ready",
         "/system/version",
         "/api/v1/ping",
+        "/api/v1/auth/register",
+        "/api/v1/auth/verify-email",
+        "/api/v1/auth/resend-verification",
+        "/api/v1/auth/forgot-password",
+        "/api/v1/auth/reset-password",
+        "/api/v1/auth/login",
+        "/api/v1/auth/refresh",
+        "/api/v1/auth/logout",
+        "/api/v1/auth/me",
+        "/api/v1/languages",
+        "/api/v1/courses",
+        "/api/v1/courses/{course_id}",
+        "/api/v1/lessons/{lesson_id}",
+        "/api/v1/courses/{course_id}/enroll",
+        "/api/v1/lessons/{lesson_id}/attempts",
+        "/api/v1/me/enrollments",
+        "/api/v1/me/progress",
+        "/api/v1/me/profile",
+        "/api/v1/me/password",
+        "/api/v1/review/summary",
+        "/api/v1/review/due",
+        "/api/v1/review/suspended",
+        "/api/v1/review/{card_id}/grade",
+        "/api/v1/review/{card_id}/suspend",
+        "/api/v1/review/{card_id}/resume",
     ] {
         assert!(
             paths.paths.contains_key(expected),
@@ -113,4 +138,7 @@ fn openapi_document_declares_problem_details() {
     let document = lingua_app::openapi::ApiDoc::openapi();
     let schemas = document.components.expect("components").schemas;
     assert!(schemas.contains_key("ProblemDetails"));
+    assert!(schemas.contains_key("VocabularyItemView"));
+    assert!(schemas.contains_key("LessonBlockView"));
+    assert!(schemas.contains_key("ReviewCardView"));
 }

@@ -59,7 +59,7 @@ Next.js + React **diizinkan khusus untuk `apps/web`** sesuai ADR-0002.
 | Komponen | Versi terpin | Crate / image | Alasan | Alternatif ditolak |
 | --- | --- | --- | --- | --- |
 | Rust | `stable` (referensi 1.100.0) | toolchain | Bahasa backend, domain, dan crate inti; keamanan memori tanpa GC. | Go (ekosistem ekosistem Rust/Axum lebih matang di sini), TypeScript fullstack untuk backend (dilarang). |
-| Edition | `2021` | — | Stabil dan didukung semua dependency terpin. | `2024` — belum diperlukan. |
+| Edition | `2024` | — | Dipakai workspace (`Cargo.toml`); didukung toolchain stabil terpin. | `2021` — tidak diperlukan untuk kode baru. |
 | Tokio | `1.54` (`1.54.1`) | `tokio` | Runtime async standar; dipakai Axum & SQLx. | `async-std` — ekosistem Axum lebih matang di Tokio. |
 
 ### 3.2 Presentation
@@ -99,9 +99,11 @@ Next.js + React **diizinkan khusus untuk `apps/web`** sesuai ADR-0002.
 | Komponen | Versi | Alasan | Alternatif ditolak |
 | --- | --- | --- | --- |
 | S3-compatible (MinIO dev) | MinIO terbaru | API S3 standar; dapat dipindah ke AWS S3/R2 tanpa ubah kode. | Filesystem lokal — tidak skalabel & rawan path traversal. |
-| SMTP | Mailpit (dev) | Sink email lokal, deterministik untuk test. | Log-only — menyembunyikan kegagalan pengiriman. |
+| SMTP | `lettre` `0.11` (Tokio + rustls) | Pengiriman email verifikasi/reset password di staging/production; Mailpit (dev) tetap tersedia di `docker-compose.yml`. Dev tanpa `SMTP_HOST` memakai outbox `.eml` (`OutboxEmailSender`). | Log-only — menyembunyikan kegagalan pengiriman; `UnconfiguredEmailSender` dipakai hanya untuk test/komposisi tanpa email dan register menjawab `503` (ADR-0009). |
+| Timezone | `chrono-tz` `0.10` | Validasi IANA timezone pada preferensi learner dan konversi batas hari lokal. | Offset tetap / hanya UTC — tidak cukup untuk streak dan kuota review harian. |
 | Argon2id | `argon2` crate, params env | Baseline OWASP; memory-hard. **Wajib `spawn_blocking`**. | bcrypt (batas 72 byte, memory-hard lemah), scrypt (kurang standar di ekosistem Rust). |
-| Token | JWT access + refresh rotasi | Web: cookie HttpOnly+CSRF; mobile: secure storage. | Session opaque di DB untuk semua klien — menambah round-trip per request. |
+| Token | Opaque access + refresh token (hash SHA-256 di DB), refresh dirotasi | Sesi server-side dapat dicabut seketika; saat ini disimpan di `localStorage` web (hardening cookie HttpOnly tetap rencana ADR-0002). | JWT stateless — tidak bisa logout/pencabutan seketika tanpa daftar blokir. |
+| Rate limit auth | PostgreSQL `rate_limit_counters` (fixed window) | Atomik lintas proses tanpa layanan tambahan; `Retry-After` disertakan (ADR-0009). | Redis/Valkey — tetap target jangka menengah setelah adapter cache di-wire. |
 
 ### 3.6 Observability
 

@@ -10,10 +10,11 @@ use axum::{Json, Router};
 use lingua_api_contracts::{
     AnswerInput, AttemptResultView, CourseDetailView, CourseView, EnrollmentView,
     ExerciseOptionView, ExerciseResultView, ExerciseView, LanguageView, LessonBlockView,
-    LessonSummaryView, LessonView, MyProgressView, Page, PageQuery, StreakView,
-    SubmitAttemptRequest, UnitView,
+    LessonSummaryView, LessonView, MatchPairItemView, MyProgressView, OrderTokenView, Page,
+    PageQuery, PairAnswer, StreakView, SubmitAttemptRequest, UnitView, VocabularyItemView,
 };
 use lingua_application::learning::LearningDeps;
+use lingua_application::ports::AnswerSubmission;
 use lingua_application::ports::{EnrollmentRow, ExerciseRow, LessonContentRow};
 use serde::Deserialize;
 use uuid::Uuid;
@@ -124,6 +125,45 @@ fn exercise_view(row: &ExerciseRow) -> ExerciseView {
                 sort_order: option.sort_order,
             })
             .collect(),
+        tokens: row
+            .tokens
+            .iter()
+            .map(|token| OrderTokenView {
+                id: token.id.clone(),
+                label: token.label.clone(),
+            })
+            .collect(),
+        pairs_left: row
+            .pairs_left
+            .iter()
+            .map(|pair| MatchPairItemView {
+                id: pair.id.clone(),
+                label: pair.label.clone(),
+            })
+            .collect(),
+        pairs_right: row
+            .pairs_right
+            .iter()
+            .map(|pair| MatchPairItemView {
+                id: pair.id.clone(),
+                label: pair.label.clone(),
+            })
+            .collect(),
+    }
+}
+
+fn vocabulary_item_view(item: lingua_application::ports::VocabularyItemRow) -> VocabularyItemView {
+    VocabularyItemView {
+        id: item.id,
+        term: item.term,
+        reading: item.reading,
+        romanization: item.romanization,
+        part_of_speech: item.part_of_speech,
+        definition: item.definition,
+        definition_locale: item.definition_locale,
+        example_sentence: item.example_sentence,
+        example_translation: item.example_translation,
+        illustration_key: item.illustration_key,
     }
 }
 
@@ -134,12 +174,20 @@ fn lesson_view(content: LessonContentRow) -> LessonView {
         title: content.title,
         summary: content.summary,
         estimated_minutes: content.estimated_minutes,
+        language_code: content.language_code,
+        text_direction: content.text_direction,
         blocks: content
             .blocks
             .into_iter()
             .map(|block| LessonBlockView {
                 block_type: block.block_type,
                 text: block.text,
+                illustration_key: block.illustration_key,
+                vocabulary: block
+                    .vocabulary
+                    .into_iter()
+                    .map(vocabulary_item_view)
+                    .collect(),
             })
             .collect(),
         exercises: content.exercises.iter().map(exercise_view).collect(),
@@ -289,7 +337,7 @@ pub(crate) async fn submit_attempt(
 ) -> Result<Json<AttemptResultView>, ApiError> {
     let deps = learning(&state)?;
     let user = auth::current_user(&state, &headers).await?;
-    let answers: Vec<(Uuid, Option<Uuid>, Option<String>)> = body
+    let answers: Vec<AnswerSubmission> = body
         .answers
         .into_iter()
         .map(
@@ -297,7 +345,18 @@ pub(crate) async fn submit_attempt(
                  exercise_id,
                  selected_option_id,
                  text,
-             }| { (exercise_id, selected_option_id, text) },
+                 tokens,
+                 pairs,
+             }| AnswerSubmission {
+                exercise_id,
+                selected_option_id,
+                text,
+                tokens,
+                pairs: pairs
+                    .into_iter()
+                    .map(|PairAnswer { left_id, right_id }| (left_id, right_id))
+                    .collect(),
+            },
         )
         .collect();
     let outcome =
@@ -320,6 +379,12 @@ pub(crate) async fn submit_attempt(
                 awarded_percent: result.awarded_percent,
                 feedback: result.feedback.to_owned(),
                 correct_option_id: result.correct_option_id,
+                correct_tokens: result.correct_tokens,
+                correct_pairs: result
+                    .correct_pairs
+                    .into_iter()
+                    .map(|(left_id, right_id)| PairAnswer { left_id, right_id })
+                    .collect(),
             })
             .collect(),
         enrollment: outcome.enrollment.map(enrollment_view),

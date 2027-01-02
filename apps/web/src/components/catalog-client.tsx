@@ -172,7 +172,7 @@ export function CatalogClient() {
             </span>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-lime/60 px-3 py-1.5 text-[11px] font-extrabold text-ink">
               <ShieldCheck className="size-3.5" />
-              Progres dinilai server
+              Progres tersimpan aman
             </span>
           </div>
           <h1 className="mt-4 font-display text-5xl leading-[0.95] font-extrabold tracking-[-0.02em] text-ink sm:text-6xl">
@@ -211,7 +211,7 @@ export function CatalogClient() {
               Peta katalog
             </p>
             <p className="mt-1.5 text-[10px] font-extrabold tracking-[0.14em] text-lime uppercase">
-              Data langsung dari API
+              Data terbaru dari Lingua
             </p>
           </div>
         </div>
@@ -393,13 +393,13 @@ export function CatalogClient() {
                 <p className="font-display text-2xl leading-none font-extrabold text-ink">
                   {activeLanguageView.name_native}
                 </p>
-                <span className="rounded-full bg-grape-soft px-2.5 py-0.5 text-[11px] font-extrabold tracking-wide text-grape-deep uppercase">
-                  {activeLanguageView.code}
+                <span className="rounded-full bg-grape-soft px-2.5 py-0.5 text-[11px] font-extrabold text-grape-deep">
+                  {languageMeta(activeLanguageView.code).label}
                 </span>
                 <span className="rounded-full bg-paper px-2.5 py-0.5 text-[11px] font-bold text-ink-soft">
                   {activeLanguageView.text_direction.toLowerCase() === "rtl"
-                    ? "Arah teks RTL"
-                    : "Arah teks LTR"}
+                    ? "Tulisan kanan ke kiri"
+                    : "Tulisan kiri ke kanan"}
                 </span>
               </div>
               <p className="mt-1.5 text-sm font-semibold text-ink-soft">

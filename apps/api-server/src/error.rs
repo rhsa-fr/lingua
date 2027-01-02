@@ -65,6 +65,33 @@ impl ApiError {
                         "Too many failed sign-in attempts. Try again later.",
                     ),
                 ),
+                AppError::RateLimited { .. } => (
+                    StatusCode::TOO_MANY_REQUESTS,
+                    ProblemDetails::new(
+                        "rate_limited",
+                        "Too Many Requests",
+                        429,
+                        "Too many requests. Try again later.",
+                    ),
+                ),
+                AppError::InvalidToken => (
+                    StatusCode::BAD_REQUEST,
+                    ProblemDetails::new(
+                        "invalid_token",
+                        "Bad Request",
+                        400,
+                        "The token is invalid.",
+                    ),
+                ),
+                AppError::TokenExpired => (
+                    StatusCode::GONE,
+                    ProblemDetails::new(
+                        "token_expired",
+                        "Gone",
+                        410,
+                        "The token has expired. Request a new one.",
+                    ),
+                ),
                 AppError::EmailNotVerified => (
                     StatusCode::FORBIDDEN,
                     ProblemDetails::new(
@@ -183,8 +210,26 @@ impl IntoResponse for ApiError {
             // Logged with a correlation id by the trace layer; never serialized.
             tracing::error!(error = %source, "internal server error");
         }
+        let retry_after = match &self {
+            Self::App(AppError::RateLimited {
+                retry_after_seconds,
+            }) => Some((*retry_after_seconds).max(1)),
+            Self::App(AppError::AccountLocked { until }) => {
+                let seconds = (*until - chrono::Utc::now()).num_seconds().max(1);
+                Some(seconds)
+            }
+            _ => None,
+        };
         let (status, problem) = self.problem();
-        (status, Json(problem)).into_response()
+        let mut response = (status, Json(problem)).into_response();
+        if let Some(seconds) = retry_after
+            && let Ok(value) = axum::http::HeaderValue::from_str(&seconds.to_string())
+        {
+            response
+                .headers_mut()
+                .insert(axum::http::header::RETRY_AFTER, value);
+        }
+        response
     }
 }
 

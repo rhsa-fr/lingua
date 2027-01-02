@@ -58,11 +58,11 @@ export function LandingFeatures() {
         <div className="mt-5 flex flex-wrap justify-center gap-2">
           <MicroChip>
             <ShieldCheck className="size-3.5 text-grape" />
-            Server-authoritative
+            Penilaian adil
           </MicroChip>
           <MicroChip>
             <Flame className="size-3.5 text-coral-deep" />
-            Streak harian
+            Hari beruntun
           </MicroChip>
           <MicroChip>
             <TrendingUp className="size-3.5 text-grape" />
@@ -85,18 +85,18 @@ export function LandingFeatures() {
                   <ShieldCheck className="size-6" />
                 </span>
                 <span className="rounded-full bg-white/15 px-3 py-1 text-[11px] font-extrabold text-lime">
-                  Penilaian di server
+                  Penilaian adil
                 </span>
                 <span className="rounded-full bg-white/10 px-3 py-1 text-[11px] font-bold text-white/80">
                   Skor konsisten
                 </span>
               </div>
               <h3 className="mt-5 font-display text-3xl leading-none font-extrabold sm:text-4xl">
-                Penilaian jujur di server.
+                Penilaian jujur, tanpa tebak-tebakan.
               </h3>
               <p className="mt-3 max-w-sm text-sm leading-relaxed text-white/80">
-                Jawabanmu dinilai backend Lingua, bukan ditebak di browser. XP,
-                skor, dan progres selalu konsisten.
+                Setiap jawabanmu diperiksa dengan teliti. Poin, skor, dan
+                progres selalu konsisten.
               </p>
             </div>
 
@@ -137,7 +137,7 @@ export function LandingFeatures() {
             </span>
           </div>
           <h3 className="relative mt-5 font-display text-3xl leading-none font-extrabold">
-            Streak harian yang kelihatan.
+            Hari beruntun yang kelihatan.
           </h3>
           <p className="relative mt-3 text-sm leading-relaxed text-ink/75">
             Setiap pelajaran yang lulus menjaga ritme belajarmu tetap hidup.
@@ -176,16 +176,16 @@ export function LandingFeatures() {
             </span>
           </div>
           <h3 className="mt-5 font-display text-2xl leading-none font-extrabold text-ink">
-            Target XP harian.
+            Target poin harian.
           </h3>
           <p className="mt-2.5 text-sm leading-relaxed text-ink-soft">
             Tetapkan ritme kecil yang bisa kamu capai tiap hari, lalu lihat
-            progresnya di dashboard.
+            progresnya di halaman progres.
           </p>
           <div className="mt-4 flex flex-wrap gap-1.5">
             <MicroChip>
               <Target className="size-3.5 text-[#075985]" />
-              Pantau di dashboard
+              Pantau di halaman progres
             </MicroChip>
             <MicroChip>
               <TrendingUp className="size-3.5 text-grape" />

@@ -13,6 +13,8 @@ import {
   LogIn,
   LogOut,
   Menu,
+  RotateCcw,
+  Settings,
   ShieldCheck,
   Sparkles,
   UserPlus,
@@ -55,9 +57,17 @@ const NAV_ITEMS: NavItem[] = [
       pathname.startsWith("/lesson"),
   },
   {
+    href: "/review",
+    label: "Kosakata",
+    description: "Ulangi kosakata yang sudah dipelajari",
+    badge: "Ulangi",
+    icon: RotateCcw,
+    matches: (pathname) => pathname.startsWith("/review"),
+  },
+  {
     href: "/#cara-kerja",
     label: "Cara kerja",
-    description: "Tiga langkah dari pilih kursus sampai XP",
+    description: "Tiga langkah dari pilih kursus sampai dapat poin",
     badge: "3 langkah",
     icon: ListChecks,
     matches: () => false,
@@ -65,16 +75,16 @@ const NAV_ITEMS: NavItem[] = [
   {
     href: "/dashboard",
     label: "Progres saya",
-    description: "XP, level, streak, dan kursus yang diikuti",
-    badge: "XP & streak",
+    description: "Poin, level, hari beruntun, dan kursus yang diikuti",
+    badge: "Poin & beruntun",
     icon: BarChart3,
     matches: (pathname) => pathname.startsWith("/dashboard"),
   },
 ];
 
 const HEADER_PROMISES = [
-  { icon: ShieldCheck, label: "Penilaian jujur di server" },
-  { icon: Flame, label: "XP & streak tersimpan" },
+  { icon: ShieldCheck, label: "Penilaian jujur" },
+  { icon: Flame, label: "Poin & hari beruntun tersimpan" },
   { icon: Sparkles, label: "Latihan singkat tiap hari" },
 ];
 
@@ -106,14 +116,14 @@ export function SiteHeader() {
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-1.5 text-[11px] font-bold sm:px-8">
           <p className="inline-flex items-center gap-2 text-white/85">
             <Sparkles className="size-3.5 text-lime" />
-            <span>Penilaian jawaban di server</span>
+            <span>Penilaian jawaban yang jujur</span>
             <span aria-hidden="true" className="text-white/35">
               ·
             </span>
             <span className="hidden md:inline">
-              XP, streak, dan progres tersimpan di akunmu
+              Poin, hari beruntun, dan progres tersimpan di akunmu
             </span>
-            <span className="md:hidden">XP &amp; streak tersimpan</span>
+            <span className="md:hidden">Poin &amp; progres tersimpan</span>
           </p>
           <p className="hidden shrink-0 items-center gap-2 lg:flex">
             <span className="rounded-full bg-white/10 px-2 py-0.5 text-lime">
@@ -170,11 +180,11 @@ export function SiteHeader() {
             ) : accessToken ? (
               <>
                 <Link
-                  href="/dashboard"
+                  href="/settings"
                   className="hidden min-h-11 items-center gap-2 rounded-full border-2 border-line bg-white px-3.5 text-sm font-bold text-ink transition-colors hover:border-grape/30 hover:bg-grape-soft focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-grape/30 xl:inline-flex"
                 >
-                  <span className="size-2 rounded-full bg-[#16a34a]" />
-                  Akun aktif
+                  <Settings className="size-4 text-grape" />
+                  Pengaturan
                 </Link>
                 <Button
                   type="button"
@@ -291,10 +301,29 @@ export function SiteHeader() {
               </div>
 
               {ready && accessToken ? (
-                <div className="mt-4 grid grid-cols-2 gap-2.5 border-t-2 border-line/70 pt-4">
+                <div className="mt-4 space-y-2.5 border-t-2 border-line/70 pt-4">
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <Link
+                      href="/dashboard"
+                      onClick={() => setMenuOpen(false)}
+                      className="button button--primary action-pop action-pop-grape inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-grape px-4 font-bold text-white"
+                    >
+                      <BarChart3 className="size-4" />
+                      Buka progres
+                    </Link>
+                    <Link
+                      href="/settings"
+                      onClick={() => setMenuOpen(false)}
+                      className="action-pop inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl border-2 border-line bg-white px-4 font-bold text-ink"
+                    >
+                      <Settings className="size-4 text-grape" />
+                      Pengaturan
+                    </Link>
+                  </div>
                   <Button
                     type="button"
                     variant="secondary"
+                    fullWidth
                     className="action-pop min-h-12 rounded-2xl border-2 border-line bg-white font-bold text-ink"
                     onPress={handleLogout}
                     isDisabled={loggingOut}
@@ -302,14 +331,6 @@ export function SiteHeader() {
                     <LogOut className="size-4" />
                     {loggingOut ? "Keluar..." : "Keluar dari akun"}
                   </Button>
-                  <Link
-                    href="/dashboard"
-                    onClick={() => setMenuOpen(false)}
-                    className="button button--primary action-pop action-pop-grape inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-grape px-4 font-bold text-white"
-                  >
-                    <BarChart3 className="size-4" />
-                    Buka progres
-                  </Link>
                 </div>
               ) : ready ? (
                 <div className="mt-4 grid grid-cols-2 gap-2.5 border-t-2 border-line/70 pt-4">

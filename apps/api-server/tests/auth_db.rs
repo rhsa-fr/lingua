@@ -1,7 +1,8 @@
 //! Auth against a real PostgreSQL database.
 //!
 //! Runs only when `TEST_DATABASE_URL` is set, so `cargo test` stays green on a
-//! machine without a database instead of silently skipping assertions.
+//! machine without a database. When the URL is set, connection, migration and
+//! reset failures panic instead of silently skipping assertions.
 //! `scripts/` or CI provides the URL; see `.env.example`.
 
 use std::sync::Arc;
@@ -17,8 +18,13 @@ use tower::ServiceExt as _;
 
 async fn test_state() -> Option<AppState> {
     let url = std::env::var("TEST_DATABASE_URL").ok()?;
-    let database = Database::connect(&url, 4).await.ok()?;
-    database.migrate().await.ok()?;
+    let database = Database::connect(&url, 4).await.unwrap_or_else(|error| {
+        panic!("TEST_DATABASE_URL is set but connection failed: {error:?}")
+    });
+    database
+        .migrate()
+        .await
+        .unwrap_or_else(|error| panic!("database migrations failed: {error:?}"));
     let pool = database.pool().clone();
     // Each run starts from empty identity tables; the database is disposable.
     sqlx::query(
@@ -26,7 +32,7 @@ async fn test_state() -> Option<AppState> {
     )
     .execute(&pool)
     .await
-    .ok()?;
+    .unwrap_or_else(|error| panic!("test database reset failed: {error:?}"));
 
     let mut config = Config::for_tests();
     config.database_url = Some(url);

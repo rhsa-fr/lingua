@@ -16,6 +16,17 @@ use crate::error::AppError;
 /// A boxed future used by object-safe async ports.
 pub type PortFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, AppError>> + Send + 'a>>;
 
+/// Result of atomically consuming a single-use token.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TokenConsumeResult {
+    /// The token was valid and is now consumed; owner id returned.
+    Consumed(Uuid),
+    /// The token exists, is unused, but its expiry has passed.
+    Expired,
+    /// No unused token matches, or it was already consumed.
+    NotFound,
+}
+
 /// Persistence of user accounts.
 pub trait UserRepository: Send + Sync {
     fn find_by_email(&self, email: &Email) -> PortFuture<'_, Option<User>>;
@@ -45,10 +56,28 @@ pub trait UserRepository: Send + Sync {
         &self,
         token_hash: &[u8],
         now: DateTime<Utc>,
-    ) -> PortFuture<'_, Option<Uuid>>;
+    ) -> PortFuture<'_, TokenConsumeResult>;
 
     /// Display name from `user_profiles`, if a profile row exists.
     fn display_name(&self, user_id: Uuid) -> PortFuture<'_, Option<String>>;
+
+    /// Stores a single-use password reset token (hash only).
+    fn create_password_reset_token(
+        &self,
+        user_id: Uuid,
+        token_hash: &[u8],
+        expires_at: DateTime<Utc>,
+    ) -> PortFuture<'_, ()>;
+
+    /// Atomically consumes an unexpired, unused password reset token.
+    fn consume_password_reset_token(
+        &self,
+        token_hash: &[u8],
+        now: DateTime<Utc>,
+    ) -> PortFuture<'_, TokenConsumeResult>;
+
+    /// Persists a new password hash and clears any lockout state.
+    fn update_password_hash(&self, user_id: Uuid, password_hash: &str) -> PortFuture<'_, ()>;
 }
 
 /// Password hashing and verification.
@@ -101,6 +130,79 @@ pub trait SessionStore: Send + Sync {
         reason: &'static str,
         now: DateTime<Utc>,
     ) -> PortFuture<'_, ()>;
+
+    /// Revokes every live session of a user, optionally keeping one session
+    /// (the caller's own) alive, e.g. when changing a password.
+    fn revoke_user_sessions(
+        &self,
+        user_id: Uuid,
+        except_session_id: Option<Uuid>,
+        reason: &'static str,
+        now: DateTime<Utc>,
+    ) -> PortFuture<'_, ()>;
+}
+
+/// Fixed-window rate limiter. Implementations may be process-local or shared;
+/// callers only care whether the request is allowed and when to retry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RateLimitOutcome {
+    pub allowed: bool,
+    pub retry_after_seconds: i64,
+}
+
+pub trait RateLimiter: Send + Sync {
+    fn consume(
+        &self,
+        key: &str,
+        limit: u32,
+        window_seconds: i64,
+        now: DateTime<Utc>,
+    ) -> PortFuture<'_, RateLimitOutcome>;
+}
+
+/// Editable account profile and learner preferences.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProfileRow {
+    pub user_id: Uuid,
+    pub email: String,
+    pub status: String,
+    pub display_name: String,
+    pub bio: Option<String>,
+    pub country_code: Option<String>,
+    pub birth_year: Option<i32>,
+    pub timezone: String,
+    pub daily_goal_minutes: u16,
+    pub new_cards_per_day: u16,
+    pub review_cards_per_day: u16,
+    pub ui_locale: String,
+    pub theme: String,
+    pub reduced_motion: bool,
+    pub audio_autoplay: bool,
+    pub show_romanization: bool,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProfileUpdate {
+    pub display_name: String,
+    pub bio: Option<String>,
+    pub country_code: Option<String>,
+    pub birth_year: Option<i32>,
+    pub timezone: String,
+    pub daily_goal_minutes: u16,
+    pub new_cards_per_day: u16,
+    pub review_cards_per_day: u16,
+    pub ui_locale: String,
+    pub theme: String,
+    pub reduced_motion: bool,
+    pub audio_autoplay: bool,
+    pub show_romanization: bool,
+}
+
+pub trait ProfileRepository: Send + Sync {
+    fn get(&self, user_id: Uuid) -> PortFuture<'_, Option<ProfileRow>>;
+
+    fn update(&self, user_id: Uuid, update: ProfileUpdate) -> PortFuture<'_, Option<ProfileRow>>;
 }
 
 /// Outbound transactional email.
@@ -164,9 +266,26 @@ pub struct LessonRow {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VocabularyItemRow {
+    pub id: Uuid,
+    pub term: String,
+    pub reading: Option<String>,
+    pub romanization: Option<String>,
+    pub part_of_speech: Option<String>,
+    pub definition: String,
+    pub definition_locale: String,
+    pub example_sentence: Option<String>,
+    pub example_translation: Option<String>,
+    pub illustration_key: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BlockRow {
     pub block_type: String,
     pub text: Option<String>,
+    pub illustration_key: Option<String>,
+    /// Resolved vocabulary entries in the order listed by `entry_ids`.
+    pub vocabulary: Vec<VocabularyItemRow>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -176,8 +295,23 @@ pub struct ExerciseOptionRow {
     pub sort_order: i32,
 }
 
-/// One exercise plus the server-only grading key. `correct_option` and
-/// `accepted_texts` must never be serialized to a client.
+/// A token card shown to the learner for `order_tokens`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TokenItemRow {
+    pub id: String,
+    pub label: String,
+}
+
+/// One option/glyph of a `match_pairs` exercise (left or right column).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PairItemRow {
+    pub id: String,
+    pub label: String,
+}
+
+/// One exercise plus the server-only grading key. `correct_option`,
+/// `accepted_texts`, `correct_tokens` and `correct_pairs` must never be
+/// serialized to a client before grading.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExerciseRow {
     pub id: Uuid,
@@ -187,6 +321,11 @@ pub struct ExerciseRow {
     pub options: Vec<ExerciseOptionRow>,
     pub correct_option: Option<Uuid>,
     pub accepted_texts: Vec<String>,
+    pub tokens: Vec<TokenItemRow>,
+    pub pairs_left: Vec<PairItemRow>,
+    pub pairs_right: Vec<PairItemRow>,
+    pub correct_tokens: Vec<String>,
+    pub correct_pairs: Vec<(String, String)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -196,9 +335,14 @@ pub struct LessonContentRow {
     pub title: String,
     pub summary: Option<String>,
     pub estimated_minutes: u16,
+    pub language_code: String,
+    pub text_direction: String,
     pub version_id: Uuid,
     pub blocks: Vec<BlockRow>,
     pub exercises: Vec<ExerciseRow>,
+    /// Vocabulary entries referenced by `vocabulary_list` blocks; seeds
+    /// review cards when the lesson is completed.
+    pub vocabulary_entry_ids: Vec<Uuid>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -221,6 +365,16 @@ pub struct UserStatsRow {
     pub level: u32,
     pub xp_today: i64,
     pub streak: lingua_domain::gamification::Streak,
+}
+
+/// One answer as submitted by the client before grading.
+#[derive(Debug, Clone)]
+pub struct AnswerSubmission {
+    pub exercise_id: Uuid,
+    pub selected_option_id: Option<Uuid>,
+    pub text: Option<String>,
+    pub tokens: Vec<String>,
+    pub pairs: Vec<(String, String)>,
 }
 
 /// One graded answer, ready to persist.
@@ -267,6 +421,8 @@ pub struct SubmissionWrite {
     pub exercises_answered: u32,
     /// XP needed per level; used to derive the stored level in the same write.
     pub level_xp_step: i64,
+    /// Vocabulary entries from a passed lesson that seed review cards.
+    pub vocabulary_entry_ids: Vec<Uuid>,
 }
 
 #[derive(Debug, Clone)]
@@ -306,6 +462,120 @@ pub trait LearningRepository: Send + Sync {
     fn user_stats(&self, user_id: Uuid, day_start: DateTime<Utc>) -> PortFuture<'_, UserStatsRow>;
 
     fn save_submission(&self, submission: SubmissionWrite) -> PortFuture<'_, ()>;
+
+    /// IANA timezone from `user_preferences`, falling back to `UTC`.
+    fn user_timezone(&self, user_id: Uuid) -> PortFuture<'_, String>;
+}
+
+// ── Vocabulary & review rows ────────────────────────────────────────────────
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct DueCardRow {
+    pub card_id: Uuid,
+    pub vocabulary_entry_id: Uuid,
+    pub term: String,
+    pub reading: Option<String>,
+    pub romanization: Option<String>,
+    pub part_of_speech: Option<String>,
+    pub definition: String,
+    pub definition_locale: String,
+    pub example_sentence: Option<String>,
+    pub example_translation: Option<String>,
+    pub language_code: String,
+    pub language_name: Option<String>,
+    pub text_direction: String,
+    pub illustration_key: Option<String>,
+    pub ease_factor: f64,
+    pub interval_days: u32,
+    pub repetitions: u32,
+    pub lapses: u32,
+    pub due_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ReviewSummaryRow {
+    pub due_count: u32,
+    pub total_cards: u32,
+    pub suspended_cards: u32,
+    pub reviewed_today: u32,
+    pub daily_limit: u32,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReviewCardStateRow {
+    pub card_id: Uuid,
+    pub user_id: Uuid,
+    pub ease_factor: f64,
+    pub interval_days: u32,
+    pub repetitions: u32,
+    pub lapses: u32,
+    pub due_at: DateTime<Utc>,
+    pub last_reviewed_at: Option<DateTime<Utc>>,
+    pub suspended_at: Option<DateTime<Utc>>,
+}
+
+/// Result of applying one SM-2 grade to a card.
+#[derive(Debug, Clone)]
+pub struct ReviewGradeWrite {
+    pub card_id: Uuid,
+    pub user_id: Uuid,
+    pub grade: u8,
+    pub reviewed_at: DateTime<Utc>,
+    pub response_ms: Option<u32>,
+    pub interval_before_days: u32,
+    pub interval_after_days: u32,
+    pub ease_before: f64,
+    pub ease_after: f64,
+    pub repetitions_after: u32,
+    pub lapses_after: u32,
+    pub due_at: DateTime<Utc>,
+    pub activity_date: chrono::NaiveDate,
+}
+
+pub trait ReviewRepository: Send + Sync {
+    fn summary(
+        &self,
+        user_id: Uuid,
+        now: DateTime<Utc>,
+        day_start: DateTime<Utc>,
+    ) -> PortFuture<'_, ReviewSummaryRow>;
+
+    fn due_cards(
+        &self,
+        user_id: Uuid,
+        now: DateTime<Utc>,
+        limit: i64,
+        offset: i64,
+    ) -> PortFuture<'_, Vec<DueCardRow>>;
+
+    /// Suspended cards, newest suspension first, so learners can resume them.
+    fn suspended_cards(
+        &self,
+        user_id: Uuid,
+        limit: i64,
+        offset: i64,
+    ) -> PortFuture<'_, Vec<DueCardRow>>;
+
+    fn due_count(&self, user_id: Uuid, now: DateTime<Utc>) -> PortFuture<'_, u32>;
+
+    fn card_state(
+        &self,
+        card_id: Uuid,
+        user_id: Uuid,
+    ) -> PortFuture<'_, Option<ReviewCardStateRow>>;
+
+    fn save_grade(&self, write: ReviewGradeWrite) -> PortFuture<'_, ()>;
+
+    /// Suspends or resumes a card; returns whether the card exists.
+    fn set_suspended(
+        &self,
+        card_id: Uuid,
+        user_id: Uuid,
+        suspended: bool,
+        now: DateTime<Utc>,
+    ) -> PortFuture<'_, bool>;
+
+    fn user_timezone(&self, user_id: Uuid) -> PortFuture<'_, String>;
 }
 
 /// Unit of work for multi-aggregate writes that must commit together.

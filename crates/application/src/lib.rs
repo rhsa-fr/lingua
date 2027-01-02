@@ -9,6 +9,9 @@ pub mod clock;
 pub mod error;
 pub mod learning;
 pub mod ports;
+pub mod profile;
+pub mod review;
+pub mod time;
 pub mod tokens;
 
 pub use clock::{Clock, SystemClock};

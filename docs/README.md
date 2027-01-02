@@ -92,7 +92,7 @@ Legenda: ✅ selesai · 🚧 sedang ditulis · ⬜ belum dimulai · 🧊 ditunda
 
 | Dokumen | Status |
 | --- | --- |
-| `database-design.md` | ✅ |
+| `database-design.md` | ✅ (§17 mencatat migration `0001`–`0005` yang sudah berjalan) |
 | `entity-relationship.md` | ⬜ |
 | `database-indexing.md` | ⬜ |
 | `database-migrations.md` | ⬜ |
@@ -104,7 +104,7 @@ Legenda: ✅ selesai · 🚧 sedang ditulis · ⬜ belum dimulai · 🧊 ditunda
 | --- | --- |
 | `backend-guide.md` | ⬜ |
 | `api-conventions.md` | ⬜ |
-| `api-reference.md` | 🚧 (endpoint yang berjalan saja) |
+| `api-reference.md` | ✅ (endpoint yang berjalan saja, termasuk auth lengkap/profil/review) |
 | `authentication.md` | ⬜ |
 | `authorization.md` | ⬜ |
 | `error-handling.md` | ⬜ |
@@ -145,6 +145,7 @@ Legenda: ✅ selesai · 🚧 sedang ditulis · ⬜ belum dimulai · 🧊 ditunda
 | `spaced-repetition.md` | ⬜ |
 | `progress-tracking.md` | ⬜ |
 | `gamification.md` | ⬜ |
+| `content-sources.md` | ✅ (sumber internet, lisensi, dan batas penggunaan materi) |
 
 ### 08 — Security
 
@@ -171,9 +172,9 @@ Legenda: ✅ selesai · 🚧 sedang ditulis · ⬜ belum dimulai · 🧊 ditunda
 
 | Dokumen | Status |
 | --- | --- |
-| `development-setup.md` | ⬜ |
+| `development-setup.md` | ✅ (2027-01-01) |
 | `docker-guide.md` | ⬜ |
-| `ci-cd.md` | ⬜ |
+| `ci-cd.md` | ✅ (workflow tertulis; run GitHub menunggu push) |
 | `production-deployment.md` | ⬜ |
 | `monitoring.md` | ⬜ |
 | `troubleshooting.md` | ⬜ |
@@ -199,6 +200,8 @@ Legenda: ✅ selesai · 🚧 sedang ditulis · ⬜ belum dimulai · 🧊 ditunda
 | `0006` | Mobile offline strategy & iOS deferral | ⬜ belum ditulis |
 | `0007` | Dioxus untuk admin/mobile (rencana) | ⬜ belum ditulis |
 | `0008` | [HeroUI v3, Motion, dan Visual Clay untuk web learner](./adr/0008-heroui-web-ui-stack.md) | ✅ Accepted (melengkapi ADR-0002) |
+| `0009` | [Akun Lengkap, Review SM-2, dan Tipe Latihan Baru](./adr/0009-account-review-exercises.md) | ✅ Accepted (melengkapi ADR-0002 dan ADR-0008) |
+| `0010` | [Bahasa Arab RTL, Kosakata Terstruktur, dan Ilustrasi Pembelajaran](./adr/0010-illustrations-rtl-content.md) | ✅ Accepted (melengkapi ADR-0002, ADR-0008, dan ADR-0009) |
 
 Keputusan yang belum punya ADR sendiri dirangkum sementara di
 [`02-architecture/architecture-decisions.md`](./02-architecture/architecture-decisions.md).

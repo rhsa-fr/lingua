@@ -5,9 +5,11 @@
 
 use axum::Router;
 
+pub mod account;
 pub mod languages;
 pub mod learning;
 pub mod ping;
+pub mod review;
 
 pub fn router() -> Router<crate::AppState> {
     Router::new()

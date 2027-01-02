@@ -2,7 +2,7 @@
 
 use chrono::{DateTime, Utc};
 use lingua_application::AppError;
-use lingua_application::ports::{PortFuture, UserRepository};
+use lingua_application::ports::{PortFuture, TokenConsumeResult, UserRepository};
 use lingua_domain::identity::{User, UserStatus};
 use lingua_domain::value::Email;
 use sqlx::Row as _;
@@ -197,7 +197,7 @@ impl UserRepository for PgUserRepository {
         &self,
         token_hash: &[u8],
         now: DateTime<Utc>,
-    ) -> PortFuture<'_, Option<Uuid>> {
+    ) -> PortFuture<'_, TokenConsumeResult> {
         let pool = self.pool.clone();
         let token_hash = token_hash.to_vec();
         Box::pin(async move {
@@ -213,8 +213,25 @@ impl UserRepository for PgUserRepository {
             .fetch_optional(&pool)
             .await
             .map_err(map_sqlx_error)?;
-            row.map(|r| r.try_get("user_id").map_err(map_sqlx_error))
-                .transpose()
+            if let Some(row) = row {
+                let user_id: Uuid = row.try_get("user_id").map_err(map_sqlx_error)?;
+                return Ok(TokenConsumeResult::Consumed(user_id));
+            }
+            let expired = sqlx::query(
+                "SELECT (expires_at <= $2) AS expired FROM email_verifications \
+                 WHERE token_hash = $1 AND consumed_at IS NULL",
+            )
+            .bind(&token_hash)
+            .bind(now)
+            .fetch_optional(&pool)
+            .await
+            .map_err(map_sqlx_error)?;
+            match expired {
+                Some(row) if row.try_get::<bool, _>("expired").map_err(map_sqlx_error)? => {
+                    Ok(TokenConsumeResult::Expired)
+                }
+                _ => Ok(TokenConsumeResult::NotFound),
+            }
         })
     }
 
@@ -228,6 +245,92 @@ impl UserRepository for PgUserRepository {
                 .map_err(map_sqlx_error)?;
             row.map(|r| r.try_get("display_name").map_err(map_sqlx_error))
                 .transpose()
+        })
+    }
+
+    fn create_password_reset_token(
+        &self,
+        user_id: Uuid,
+        token_hash: &[u8],
+        expires_at: DateTime<Utc>,
+    ) -> PortFuture<'_, ()> {
+        let pool = self.pool.clone();
+        let token_hash = token_hash.to_vec();
+        Box::pin(async move {
+            sqlx::query(
+                "INSERT INTO password_reset_tokens (id, user_id, token_hash, expires_at) \
+                 VALUES ($1, $2, $3, $4)",
+            )
+            .bind(Uuid::now_v7())
+            .bind(user_id)
+            .bind(&token_hash)
+            .bind(expires_at)
+            .execute(&pool)
+            .await
+            .map(|_| ())
+            .map_err(map_sqlx_error)
+        })
+    }
+
+    fn consume_password_reset_token(
+        &self,
+        token_hash: &[u8],
+        now: DateTime<Utc>,
+    ) -> PortFuture<'_, TokenConsumeResult> {
+        let pool = self.pool.clone();
+        let token_hash = token_hash.to_vec();
+        Box::pin(async move {
+            let row = sqlx::query(
+                "UPDATE password_reset_tokens SET consumed_at = $2 \
+                 WHERE token_hash = $1 AND consumed_at IS NULL AND expires_at > $2 \
+                 RETURNING user_id",
+            )
+            .bind(&token_hash)
+            .bind(now)
+            .fetch_optional(&pool)
+            .await
+            .map_err(map_sqlx_error)?;
+            if let Some(row) = row {
+                let user_id: Uuid = row.try_get("user_id").map_err(map_sqlx_error)?;
+                return Ok(TokenConsumeResult::Consumed(user_id));
+            }
+            let expired = sqlx::query(
+                "SELECT (expires_at <= $2) AS expired FROM password_reset_tokens \
+                 WHERE token_hash = $1 AND consumed_at IS NULL",
+            )
+            .bind(&token_hash)
+            .bind(now)
+            .fetch_optional(&pool)
+            .await
+            .map_err(map_sqlx_error)?;
+            match expired {
+                Some(row) if row.try_get::<bool, _>("expired").map_err(map_sqlx_error)? => {
+                    Ok(TokenConsumeResult::Expired)
+                }
+                _ => Ok(TokenConsumeResult::NotFound),
+            }
+        })
+    }
+
+    fn update_password_hash(&self, user_id: Uuid, password_hash: &str) -> PortFuture<'_, ()> {
+        let pool = self.pool.clone();
+        let password_hash = password_hash.to_owned();
+        Box::pin(async move {
+            let result = sqlx::query(
+                "UPDATE users SET password_hash = $2, failed_login_count = 0, \
+                 locked_until = NULL WHERE id = $1 AND deleted_at IS NULL",
+            )
+            .bind(user_id)
+            .bind(&password_hash)
+            .execute(&pool)
+            .await
+            .map_err(map_sqlx_error)?;
+            if result.rows_affected() == 0 {
+                return Err(AppError::Domain(lingua_domain::DomainError::NotFound(
+                    "user".to_owned(),
+                )));
+            }
+            Ok(())
         })
     }
 }

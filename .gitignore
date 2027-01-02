@@ -58,5 +58,6 @@ desktop.ini
 *.log
 /tmp/
 /target-logs/
+/var/
 coverage/
 tarpaulin-report.*

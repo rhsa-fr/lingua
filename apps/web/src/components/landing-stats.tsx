@@ -44,7 +44,7 @@ const TILES: {
     pill: "bg-sun text-ink",
     iconWrap: "bg-white text-[#b45309]",
     rotate: "sm:rotate-1",
-    label: "kursus sudah terbit",
+    label: "kursus tersedia",
   },
   {
     key: "server",
@@ -52,7 +52,7 @@ const TILES: {
     pill: "bg-lime text-ink",
     iconWrap: "bg-white text-[#166534]",
     rotate: "sm:-rotate-1",
-    label: "penilaian di server",
+    label: "penilaian adil",
   },
   {
     key: "streak",
@@ -60,7 +60,7 @@ const TILES: {
     pill: "bg-coral-soft text-coral-deep",
     iconWrap: "bg-white text-coral-deep",
     rotate: "sm:rotate-2",
-    label: "XP & streak tercatat",
+    label: "poin & hari beruntun tercatat",
   },
 ];
 

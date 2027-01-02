@@ -130,11 +130,14 @@ pub fn grade(key: &GradingKey, answer: &SubmittedAnswer) -> GradedAnswer {
         }
         SubmittedAnswer::Pairs(pairs) => {
             let total = u32::try_from(key.correct_pairs.len()).unwrap_or(0);
+            // Deduplicate submitted pairs so repeating the same correct pair
+            // can never push the score above 100% or fake a full match.
+            let mut seen = std::collections::HashSet::new();
             let matched = pairs
                 .iter()
-                .filter(|pair| key.correct_pairs.contains(pair))
+                .filter(|pair| seen.insert(*pair) && key.correct_pairs.contains(pair))
                 .count();
-            let matched_u32 = u32::try_from(matched).unwrap_or(0);
+            let matched_u32 = u32::try_from(matched).unwrap_or(0).min(total);
             let percent = if total == 0 {
                 0
             } else {
@@ -208,6 +211,19 @@ mod tests {
                 total: 2
             }
         );
+    }
+
+    #[test]
+    fn duplicate_pairs_do_not_inflate_the_score() {
+        let k = key();
+        let repeated = SubmittedAnswer::Pairs(vec![
+            ("a".into(), "1".into()),
+            ("a".into(), "1".into()),
+            ("a".into(), "1".into()),
+        ]);
+        let graded = grade(&k, &repeated);
+        assert!(!graded.is_correct);
+        assert_eq!(graded.awarded_percent, 50);
     }
 
     #[test]

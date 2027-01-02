@@ -2,7 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, Compass, Home, LogIn, type LucideIcon } from "lucide-react";
+import {
+  BarChart3,
+  Compass,
+  Home,
+  LogIn,
+  RotateCcw,
+  type LucideIcon,
+} from "lucide-react";
 import { useSession } from "@/components/session-provider";
 import { cn } from "@/lib/utils";
 
@@ -28,19 +35,31 @@ export function MobileTabBar() {
         pathname.startsWith("/course") ||
         pathname.startsWith("/lesson"),
     },
-    ready && accessToken
-      ? {
-          href: "/dashboard",
-          label: "Progres",
-          icon: BarChart3,
-          active: pathname.startsWith("/dashboard"),
-        }
-      : {
-          href: "/login",
-          label: "Masuk",
-          icon: LogIn,
-          active: pathname === "/login" || pathname === "/register",
-        },
+    ...(ready && accessToken
+      ? [
+          {
+            href: "/review",
+            label: "Kosakata",
+            icon: RotateCcw,
+            active: pathname.startsWith("/review"),
+          },
+          {
+            href: "/dashboard",
+            label: "Progres",
+            icon: BarChart3,
+            active:
+              pathname.startsWith("/dashboard") ||
+              pathname.startsWith("/settings"),
+          },
+        ]
+      : [
+          {
+            href: "/login",
+            label: "Masuk",
+            icon: LogIn,
+            active: pathname === "/login" || pathname === "/register",
+          },
+        ]),
   ];
 
   return (
@@ -56,7 +75,7 @@ export function MobileTabBar() {
               key={tab.href}
               href={tab.href}
               aria-current={tab.active ? "page" : undefined}
-              className="group flex min-h-14 min-w-16 flex-1 flex-col items-center justify-center gap-1 rounded-2xl px-2 py-1 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-grape/30"
+              className="group flex min-h-14 min-w-14 flex-1 flex-col items-center justify-center gap-1 rounded-2xl px-1.5 py-1 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-grape/30"
             >
               <span
                 className={cn(

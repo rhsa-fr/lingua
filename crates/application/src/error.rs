@@ -18,8 +18,17 @@ pub enum AppError {
     #[error("account is locked until {until}")]
     AccountLocked { until: DateTime<chrono::Utc> },
 
+    #[error("too many requests; retry in {retry_after_seconds} seconds")]
+    RateLimited { retry_after_seconds: i64 },
+
     #[error("email is not verified")]
     EmailNotVerified,
+
+    #[error("token is invalid")]
+    InvalidToken,
+
+    #[error("token has expired")]
+    TokenExpired,
 
     #[error("unauthenticated")]
     Unauthenticated,

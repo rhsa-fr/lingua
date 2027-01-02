@@ -50,20 +50,30 @@ pub fn app(state: AppState) -> Router {
         .collect();
     let cors = CorsLayer::new()
         .allow_origin(origins)
-        .allow_methods([Method::GET, Method::POST, Method::OPTIONS])
+        .allow_methods([Method::GET, Method::POST, Method::PUT, Method::OPTIONS])
         .allow_headers([CONTENT_TYPE, AUTHORIZATION]);
 
     let api = Router::new()
         .merge(routes::health::router())
         .merge(routes::system::router())
         .merge(routes::auth::router());
-    // Learning routes are mounted only when their dependencies exist, so a
-    // database-less process answers 404 instead of pretending the catalog is
-    // empty.
+    // Learning, account and review routes are mounted only when their
+    // dependencies exist, so a database-less process answers 404 instead of
+    // pretending the catalog is empty.
     let v1 = if state.learning().is_some() {
         routes::v1::router().merge(routes::v1::learning::router())
     } else {
         routes::v1::router()
+    };
+    let v1 = if state.profile().is_some() && state.auth().is_some() {
+        v1.merge(routes::v1::account::router())
+    } else {
+        v1
+    };
+    let v1 = if state.review().is_some() {
+        v1.merge(routes::v1::review::router())
+    } else {
+        v1
     };
     api.nest("/api/v1", v1)
         .merge(openapi::router())
@@ -85,22 +95,48 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
             database.migrate().await?;
             let pool = database.pool().clone();
             let auth = &config.auth;
-            let users =
+
+            let email_sender: std::sync::Arc<dyn lingua_application::ports::EmailSender> =
+                match &config.email.smtp_host {
+                    Some(host) => std::sync::Arc::new(
+                        lingua_infrastructure::SmtpEmailSender::new(
+                            lingua_infrastructure::SmtpSettings {
+                                host: host.clone(),
+                                port: config.email.smtp_port,
+                                username: config.email.smtp_username.clone(),
+                                password: config.email.smtp_password.clone(),
+                                from: config.email.smtp_from.clone(),
+                                tls_mode: config.email.smtp_tls_mode.clone(),
+                            },
+                        )
+                        .map_err(anyhow::Error::msg)?,
+                    ),
+                    None => std::sync::Arc::new(lingua_infrastructure::OutboxEmailSender::new(
+                        &config.email.outbox_dir,
+                        &config.email.smtp_from,
+                    )),
+                };
+            let rate_limiter: std::sync::Arc<dyn lingua_application::ports::RateLimiter> =
+                std::sync::Arc::new(lingua_infrastructure::PgRateLimiter::new(pool.clone()));
+
+            let users: std::sync::Arc<dyn lingua_application::ports::UserRepository> =
                 std::sync::Arc::new(lingua_infrastructure::PgUserRepository::new(pool.clone()));
-            let hasher = std::sync::Arc::new(lingua_infrastructure::Argon2PasswordHasher::new(
-                lingua_authentication::Argon2Config {
-                    memory_kib: auth.argon2_memory_kib,
-                    iterations: auth.argon2_iterations,
-                    parallelism: auth.argon2_parallelism,
-                },
-            ));
-            let sessions = std::sync::Arc::new(lingua_infrastructure::PgSessionStore::new(
-                pool.clone(),
-                lingua_infrastructure::session_store::SessionTtl {
-                    access: chrono::Duration::seconds(auth.access_token_ttl_seconds),
-                    refresh: chrono::Duration::seconds(auth.refresh_token_ttl_seconds),
-                },
-            ));
+            let hasher: std::sync::Arc<dyn lingua_application::ports::PasswordHasher> =
+                std::sync::Arc::new(lingua_infrastructure::Argon2PasswordHasher::new(
+                    lingua_authentication::Argon2Config {
+                        memory_kib: auth.argon2_memory_kib,
+                        iterations: auth.argon2_iterations,
+                        parallelism: auth.argon2_parallelism,
+                    },
+                ));
+            let sessions: std::sync::Arc<dyn lingua_application::ports::SessionStore> =
+                std::sync::Arc::new(lingua_infrastructure::PgSessionStore::new(
+                    pool.clone(),
+                    lingua_infrastructure::session_store::SessionTtl {
+                        access: chrono::Duration::seconds(auth.access_token_ttl_seconds),
+                        refresh: chrono::Duration::seconds(auth.refresh_token_ttl_seconds),
+                    },
+                ));
             let clock = std::sync::Arc::new(lingua_infrastructure::hasher::SystemClock);
             let learning_policy = lingua_application::learning::LearningPolicy {
                 xp_per_correct: config.learning.xp_per_correct,
@@ -110,11 +146,31 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
                 daily_goal_xp: config.learning.daily_goal_xp,
                 level_xp_step: config.learning.level_xp_step,
             };
-            AppState::with_auth(config, users, hasher, sessions, clock.clone()).with_learning(
-                std::sync::Arc::new(lingua_infrastructure::PgLearningRepository::new(pool)),
-                clock,
-                learning_policy,
-            )
+            let policy = state::auth_policy(&config);
+            let auth_deps = lingua_application::auth::AuthDeps {
+                users: users.clone(),
+                hasher,
+                sessions,
+                clock: clock.clone(),
+                email: email_sender,
+                rate_limiter: Some(rate_limiter),
+                web_app_url: config.web_app_url.clone(),
+                policy,
+            };
+            let profile_repo: std::sync::Arc<dyn lingua_application::ports::ProfileRepository> =
+                std::sync::Arc::new(lingua_infrastructure::PgProfileRepository::new(
+                    pool.clone(),
+                ));
+            let review_repo: std::sync::Arc<dyn lingua_application::ports::ReviewRepository> =
+                std::sync::Arc::new(lingua_infrastructure::PgReviewRepository::new(pool.clone()));
+            AppState::with_auth_deps(config, auth_deps)
+                .with_learning(
+                    std::sync::Arc::new(lingua_infrastructure::PgLearningRepository::new(pool)),
+                    clock.clone(),
+                    learning_policy,
+                )
+                .with_profile(profile_repo, clock.clone())
+                .with_review(review_repo, clock)
         }
         None => AppState::new(config),
     };

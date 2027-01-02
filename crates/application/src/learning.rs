@@ -6,7 +6,6 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use chrono::{DateTime, Utc};
 use lingua_domain::DomainError;
 use lingua_domain::gamification::{Streak, XpTransaction};
 use lingua_domain::learning::{ExerciseScore, LessonAttempt};
@@ -16,9 +15,10 @@ use uuid::Uuid;
 use crate::clock::Clock;
 use crate::error::AppError;
 use crate::ports::{
-    AnswerWrite, CompletionWrite, EnrollmentRow, ExerciseRow, LearningRepository, LessonContentRow,
-    SubmissionWrite, UserStatsRow, XpEntryWrite,
+    AnswerSubmission, AnswerWrite, CompletionWrite, EnrollmentRow, ExerciseRow, LearningRepository,
+    LessonContentRow, SubmissionWrite, UserStatsRow, XpEntryWrite,
 };
+use crate::time::local_day;
 
 /// XP and pacing rules from PRD §8. Values are configuration, never hardcoded
 /// at a call site; the defaults mirror the product document.
@@ -78,6 +78,8 @@ pub struct AnswerOutcome {
     pub awarded_percent: u8,
     pub feedback: &'static str,
     pub correct_option_id: Option<Uuid>,
+    pub correct_tokens: Vec<String>,
+    pub correct_pairs: Vec<(String, String)>,
 }
 
 /// Enrolls the user, or returns the existing enrollment (idempotent).
@@ -97,7 +99,9 @@ pub async fn progress(
     user_id: Uuid,
 ) -> Result<(UserStatsRow, Vec<EnrollmentRow>), AppError> {
     let now = deps.clock.now();
-    let stats = deps.repo.user_stats(user_id, start_of_day(now)).await?;
+    let timezone = deps.repo.user_timezone(user_id).await?;
+    let (_, day_start) = local_day(now, &timezone);
+    let stats = deps.repo.user_stats(user_id, day_start).await?;
     let enrollments = deps.repo.enrollments(user_id).await?;
     Ok((stats, enrollments))
 }
@@ -115,7 +119,7 @@ pub async fn submit(
     deps: &LearningDeps,
     user_id: Uuid,
     lesson_id: Uuid,
-    answers: &[(Uuid, Option<Uuid>, Option<String>)],
+    answers: &[AnswerSubmission],
 ) -> Result<SubmitOutcome, AppError> {
     let content = deps
         .repo
@@ -131,9 +135,9 @@ pub async fn submit(
         .find(|row| row.course_id == content.course_id)
         .ok_or_else(|| AppError::Conflict("enroll in the course before submitting".into()))?;
 
-    let by_exercise: BTreeMap<Uuid, (Option<Uuid>, Option<String>)> = answers
+    let by_exercise: BTreeMap<Uuid, &AnswerSubmission> = answers
         .iter()
-        .map(|(id, selected, text)| (*id, (*selected, text.clone())))
+        .map(|answer| (answer.exercise_id, answer))
         .collect();
     if answers.len() != by_exercise.len() {
         return Err(validation("answers", "duplicate exercise id"));
@@ -156,17 +160,13 @@ pub async fn submit(
     let mut correct_count = 0u32;
 
     for exercise in &content.exercises {
-        let answer = by_exercise.get(&exercise.id).cloned();
-        let graded = match &answer {
-            Some((Some(option), _)) => {
-                grade_exercise(exercise, &SubmittedAnswer::Choice(option.to_string()))
-            }
-            Some((None, Some(text))) if !text.trim().is_empty() => {
-                grade_exercise(exercise, &SubmittedAnswer::Text(text.clone()))
-            }
+        let answer = by_exercise.get(&exercise.id).copied();
+        let submitted = submitted_answer(exercise, answer);
+        let graded = match &submitted {
+            Some(answer) => grade_exercise(exercise, answer),
             // Unanswered exercises count as zero; they still produce a stored
             // attempt row so history reflects what the learner submitted.
-            _ => GradedAnswer {
+            None => GradedAnswer {
                 is_correct: false,
                 awarded_percent: 0,
                 feedback: Feedback::Incorrect,
@@ -180,11 +180,9 @@ pub async fn submit(
         let score = ExerciseScore::new(awarded, points)?;
         attempt.record_answer(exercise.id, score)?;
 
-        let answer_json = match &answer {
-            Some((Some(option), _)) => SubmittedAnswer::Choice(option.to_string()),
-            Some((None, Some(text))) => SubmittedAnswer::Text(text.clone()),
-            _ => SubmittedAnswer::Text(String::new()),
-        };
+        let answer_json = submitted
+            .clone()
+            .unwrap_or_else(|| SubmittedAnswer::Text(String::new()));
         writes.push(AnswerWrite {
             exercise_id: exercise.id,
             answer: serde_json::to_value(&answer_json).unwrap_or_else(|_| serde_json::json!({})),
@@ -197,10 +195,16 @@ pub async fn submit(
             is_correct: graded.is_correct,
             awarded_percent: graded.awarded_percent,
             feedback: feedback_str(&graded.feedback),
-            correct_option_id: if exercise.correct_option.is_some() {
-                exercise.correct_option
+            correct_option_id: exercise.correct_option,
+            correct_tokens: if exercise.exercise_type == "order_tokens" {
+                exercise.correct_tokens.clone()
             } else {
-                None
+                Vec::new()
+            },
+            correct_pairs: if exercise.exercise_type == "match_pairs" {
+                exercise.correct_pairs.clone()
+            } else {
+                Vec::new()
             },
         });
     }
@@ -249,12 +253,13 @@ pub async fn submit(
     }
     let xp_earned: i64 = xp.iter().map(|entry| entry.amount).sum();
 
-    let day_start = start_of_day(now);
+    let timezone = deps.repo.user_timezone(user_id).await?;
+    let (activity_date, day_start) = local_day(now, &timezone);
     let stats = deps.repo.user_stats(user_id, day_start).await?;
     let mut streak = stats.streak.clone();
     // PRD §8.2: the streak advances once the day's XP reaches the daily goal.
     if stats.xp_today + xp_earned >= deps.policy.daily_goal_xp {
-        streak.advance(now.date_naive())?;
+        streak.advance(activity_date)?;
     }
 
     let submission = SubmissionWrite {
@@ -273,10 +278,15 @@ pub async fn submit(
         }),
         xp,
         streak: streak.clone(),
-        activity_date: now.date_naive(),
+        activity_date,
         activity_xp: xp_earned,
         exercises_answered: u32::try_from(content.exercises.len()).unwrap_or(0),
         level_xp_step: deps.policy.level_xp_step,
+        vocabulary_entry_ids: if passed {
+            content.vocabulary_entry_ids.clone()
+        } else {
+            Vec::new()
+        },
     };
     deps.repo.save_submission(submission).await?;
 
@@ -339,12 +349,46 @@ fn push_xp(
     });
 }
 
+fn submitted_answer(
+    exercise: &ExerciseRow,
+    answer: Option<&AnswerSubmission>,
+) -> Option<SubmittedAnswer> {
+    let answer = answer?;
+    match exercise.exercise_type.as_str() {
+        "order_tokens" if !answer.tokens.is_empty() => {
+            Some(SubmittedAnswer::Tokens(answer.tokens.clone()))
+        }
+        "match_pairs" if !answer.pairs.is_empty() => {
+            Some(SubmittedAnswer::Pairs(answer.pairs.clone()))
+        }
+        "multiple_choice" | "listen_select" => answer
+            .selected_option_id
+            .map(|id| SubmittedAnswer::Choice(id.to_string())),
+        "type_answer" | "translate" | "fill_blank" => answer
+            .text
+            .as_ref()
+            .filter(|text| !text.trim().is_empty())
+            .map(|text| SubmittedAnswer::Text(text.clone())),
+        _ => {
+            if let Some(option) = answer.selected_option_id {
+                Some(SubmittedAnswer::Choice(option.to_string()))
+            } else {
+                answer
+                    .text
+                    .as_ref()
+                    .filter(|text| !text.trim().is_empty())
+                    .map(|text| SubmittedAnswer::Text(text.clone()))
+            }
+        }
+    }
+}
+
 fn grade_exercise(exercise: &ExerciseRow, answer: &SubmittedAnswer) -> GradedAnswer {
     let key = GradingKey {
         correct_option: exercise.correct_option.map(|id| id.to_string()),
         accepted_texts: exercise.accepted_texts.clone(),
-        correct_tokens: Vec::new(),
-        correct_pairs: Vec::new(),
+        correct_tokens: exercise.correct_tokens.clone(),
+        correct_pairs: exercise.correct_pairs.clone(),
         gradable: exercise.exercise_type != "speak_repeat",
     };
     grade(&key, answer)
@@ -363,14 +407,6 @@ fn validation(field: &'static str, message: &'static str) -> AppError {
     AppError::Domain(DomainError::Validation { field, message })
 }
 
-/// UTC midnight. Per-user time zones arrive with the profile slice; until then
-/// the server documents UTC as the activity calendar (see api-reference).
-fn start_of_day(now: DateTime<Utc>) -> DateTime<Utc> {
-    now.date_naive()
-        .and_hms_opt(0, 0, 0)
-        .map_or(now, |naive| naive.and_utc())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -383,13 +419,5 @@ mod tests {
         assert_eq!(level_for(250, 100), 3);
         assert_eq!(level_for(-5, 100), 1);
         assert_eq!(level_for(500, 0), 1);
-    }
-
-    #[test]
-    fn start_of_day_is_utc_midnight() {
-        let now = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
-        let start = start_of_day(now);
-        assert_eq!(start.date_naive(), now.date_naive());
-        assert_eq!(start.time(), chrono::NaiveTime::MIN);
     }
 }

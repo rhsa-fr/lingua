@@ -162,6 +162,74 @@ pub struct VerifyEmailRequest {
     pub token: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq)]
+pub struct EmailRequest {
+    pub email: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq)]
+pub struct ResetPasswordRequest {
+    pub token: String,
+    pub new_password: String,
+}
+
+/// Neutral acknowledgement for endpoints that must not reveal whether an
+/// account exists (resend verification, forgot password).
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq)]
+pub struct MessageView {
+    pub message: String,
+}
+
+// ── Profile DTOs ────────────────────────────────────────────────────────────
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq)]
+pub struct ProfileView {
+    pub id: Uuid,
+    pub email: String,
+    pub status: String,
+    pub display_name: String,
+    pub bio: Option<String>,
+    pub country_code: Option<String>,
+    pub birth_year: Option<i32>,
+    pub timezone: String,
+    pub daily_goal_minutes: u16,
+    pub new_cards_per_day: u16,
+    pub review_cards_per_day: u16,
+    pub ui_locale: String,
+    pub theme: String,
+    pub reduced_motion: bool,
+    pub audio_autoplay: bool,
+    pub show_romanization: bool,
+    pub created_at: DateTime<Utc>,
+}
+
+/// Full representation used by `PUT /api/v1/me/profile`.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq)]
+pub struct UpdateProfileRequest {
+    pub display_name: String,
+    #[serde(default)]
+    pub bio: Option<String>,
+    #[serde(default)]
+    pub country_code: Option<String>,
+    #[serde(default)]
+    pub birth_year: Option<i32>,
+    pub timezone: String,
+    pub daily_goal_minutes: u16,
+    pub new_cards_per_day: u16,
+    pub review_cards_per_day: u16,
+    pub ui_locale: String,
+    pub theme: String,
+    pub reduced_motion: bool,
+    pub audio_autoplay: bool,
+    pub show_romanization: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq)]
+pub struct ChangePasswordRequest {
+    pub current_password: String,
+    pub new_password: String,
+}
+
 // ── Catalog DTOs ─────────────────────────────────────────────────────────────
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq)]
@@ -216,11 +284,39 @@ pub struct CourseDetailView {
 
 // ── Lesson & attempt DTOs ────────────────────────────────────────────────────
 
+/// One vocabulary entry rendered as a learner-facing card in lessons and
+/// review. Mirrors the vocabulary entry fields the client needs without
+/// exposing scheduling state.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq)]
+pub struct VocabularyItemView {
+    pub id: Uuid,
+    pub term: String,
+    pub reading: Option<String>,
+    pub romanization: Option<String>,
+    pub part_of_speech: Option<String>,
+    pub definition: String,
+    pub definition_locale: String,
+    pub example_sentence: Option<String>,
+    pub example_translation: Option<String>,
+    /// Stable key resolved by the web client to an inline SVG scene.
+    #[serde(default)]
+    pub illustration_key: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq)]
 pub struct LessonBlockView {
     pub block_type: String,
     /// Plain text extracted from the block payload; `None` for media blocks.
     pub text: Option<String>,
+    /// Optional illustration hint stored in the block payload. Blocks created
+    /// before illustrations existed return `None`; the client falls back to a
+    /// vocabulary illustration or a block-type default.
+    #[serde(default)]
+    pub illustration_key: Option<String>,
+    /// Structured vocabulary entries referenced by a `vocabulary_list` block;
+    /// empty for other block types.
+    #[serde(default)]
+    pub vocabulary: Vec<VocabularyItemView>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq)]
@@ -228,6 +324,20 @@ pub struct ExerciseOptionView {
     pub id: Uuid,
     pub label: String,
     pub sort_order: i32,
+}
+
+/// Token card for `order_tokens` exercises.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq)]
+pub struct OrderTokenView {
+    pub id: String,
+    pub label: String,
+}
+
+/// One card of a `match_pairs` exercise.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq)]
+pub struct MatchPairItemView {
+    pub id: String,
+    pub label: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq)]
@@ -238,6 +348,15 @@ pub struct ExerciseView {
     pub points: u16,
     /// Correctness flags are stripped here by construction.
     pub options: Vec<ExerciseOptionView>,
+    /// Shuffled token bank for `order_tokens`; empty for other types.
+    #[serde(default)]
+    pub tokens: Vec<OrderTokenView>,
+    /// Left column for `match_pairs`; empty for other types.
+    #[serde(default)]
+    pub pairs_left: Vec<MatchPairItemView>,
+    /// Right column for `match_pairs`; empty for other types.
+    #[serde(default)]
+    pub pairs_right: Vec<MatchPairItemView>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq)]
@@ -247,12 +366,24 @@ pub struct LessonView {
     pub title: String,
     pub summary: Option<String>,
     pub estimated_minutes: u16,
+    /// BCP-47 code of the language taught by the lesson (`ja`, `ko`, `ar`).
+    pub language_code: String,
+    /// `ltr` or `rtl`; the learner UI sets `dir` and speech locale from this.
+    pub text_direction: String,
     pub blocks: Vec<LessonBlockView>,
     pub exercises: Vec<ExerciseView>,
 }
 
-/// One answer in a submitted attempt. Exactly one of the two fields is used:
-/// `selected_option_id` for choice exercises, `text` for typed answers.
+/// One matched pair in a `match_pairs` answer.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq, Eq)]
+pub struct PairAnswer {
+    pub left_id: String,
+    pub right_id: String,
+}
+
+/// One answer in a submitted attempt. Which field is used depends on the
+/// exercise type: `selected_option_id` for choice, `text` for typed answers,
+/// `tokens` for `order_tokens`, `pairs` for `match_pairs`.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq)]
 pub struct AnswerInput {
     pub exercise_id: Uuid,
@@ -260,6 +391,10 @@ pub struct AnswerInput {
     pub selected_option_id: Option<Uuid>,
     #[serde(default)]
     pub text: Option<String>,
+    #[serde(default)]
+    pub tokens: Vec<String>,
+    #[serde(default)]
+    pub pairs: Vec<PairAnswer>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq)]
@@ -276,6 +411,12 @@ pub struct ExerciseResultView {
     pub feedback: String,
     /// Revealed only after grading; `None` when the answer cannot be shown.
     pub correct_option_id: Option<Uuid>,
+    /// Revealed only after grading for `order_tokens`; empty otherwise.
+    #[serde(default)]
+    pub correct_tokens: Vec<String>,
+    /// Revealed only after grading for `match_pairs`; empty otherwise.
+    #[serde(default)]
+    pub correct_pairs: Vec<PairAnswer>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq)]
@@ -325,6 +466,74 @@ pub struct MyProgressView {
     pub daily_goal_xp: i64,
     pub streak: StreakView,
     pub enrollments: Vec<EnrollmentView>,
+}
+
+// ── Vocabulary & review DTOs ────────────────────────────────────────────────
+
+/// One due review card. The vocabulary term is the front; definition and
+/// examples are revealed in the same payload because the learner self-grades.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq)]
+pub struct ReviewCardView {
+    pub id: Uuid,
+    pub vocabulary_entry_id: Uuid,
+    pub term: String,
+    pub reading: Option<String>,
+    pub romanization: Option<String>,
+    pub part_of_speech: Option<String>,
+    pub definition: String,
+    pub definition_locale: String,
+    pub example_sentence: Option<String>,
+    pub example_translation: Option<String>,
+    pub language_code: String,
+    pub language_name: Option<String>,
+    /// `ltr` or `rtl` for the card's target language.
+    pub text_direction: String,
+    /// Stable illustration key shared with lesson vocabulary cards.
+    #[serde(default)]
+    pub illustration_key: Option<String>,
+    pub ease_factor: f64,
+    pub interval_days: u32,
+    pub repetitions: u32,
+    pub lapses: u32,
+    pub due_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq, Eq)]
+pub struct ReviewSummaryView {
+    pub due_count: u32,
+    pub total_cards: u32,
+    pub suspended_cards: u32,
+    pub reviewed_today: u32,
+    pub daily_limit: u32,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ReviewGradeInput {
+    Again,
+    Hard,
+    Good,
+    Easy,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq, Eq)]
+pub struct GradeReviewRequest {
+    pub grade: ReviewGradeInput,
+    #[serde(default)]
+    pub response_ms: Option<u32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq)]
+pub struct ReviewResultView {
+    pub card_id: Uuid,
+    pub grade: ReviewGradeInput,
+    pub ease_factor: f64,
+    pub interval_days: u32,
+    pub repetitions: u32,
+    pub lapses: u32,
+    pub due_at: DateTime<Utc>,
+    pub reviewed_today: u32,
+    pub due_count: u32,
 }
 
 #[cfg(test)]

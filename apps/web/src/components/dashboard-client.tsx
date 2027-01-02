@@ -17,7 +17,9 @@ import {
   LogIn,
   Play,
   Plus,
-  Server,
+  RotateCcw,
+  Settings,
+  ShieldCheck,
   Sparkles,
   Target,
 } from "lucide-react";
@@ -25,20 +27,32 @@ import { Card, ProgressBar, Skeleton } from "@heroui/react";
 import { ButtonLink } from "@/components/button-link";
 import { useSession } from "@/components/session-provider";
 import { EmptyState, ErrorState } from "@/components/states";
-import { ApiError, describeError, me, myProgress } from "@/lib/api";
+import {
+  ApiError,
+  describeError,
+  me,
+  myProgress,
+  reviewSummary,
+} from "@/lib/api";
 import {
   formatDateId,
   languageMeta,
   percentFromBasisPoints,
   statusLabel,
 } from "@/lib/format";
-import type { EnrollmentView, MyProgressView, UserView } from "@/lib/types";
+import type {
+  EnrollmentView,
+  MyProgressView,
+  ReviewSummaryView,
+  UserView,
+} from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 interface DashboardState {
   key: string;
   user?: UserView;
   progress?: MyProgressView;
+  review?: ReviewSummaryView;
   error?: string;
 }
 
@@ -53,10 +67,14 @@ export function DashboardClient() {
     if (!ready || !accessToken || !requestKey) return;
     let cancelled = false;
 
-    Promise.all([me(accessToken), myProgress(accessToken)]).then(
-      ([profile, stats]) => {
+    Promise.all([
+      me(accessToken),
+      myProgress(accessToken),
+      reviewSummary(accessToken),
+    ]).then(
+      ([profile, stats, review]) => {
         if (cancelled) return;
-        setState({ key: requestKey, user: profile, progress: stats });
+        setState({ key: requestKey, user: profile, progress: stats, review });
       },
       (caught) => {
         if (cancelled) return;
@@ -87,11 +105,11 @@ export function DashboardClient() {
     return <DashboardSkeleton />;
   }
 
-  if (current.error || !current.user || !current.progress) {
+  if (current.error || !current.user || !current.progress || !current.review) {
     return (
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-14 md:px-8">
         <ErrorState
-          title="Tidak bisa memuat dashboard"
+          title="Tidak bisa memuat ringkasan belajar"
           message={current.error ?? "Data profil tidak tersedia."}
           onRetry={() => setReloadKey((key) => key + 1)}
         />
@@ -99,7 +117,7 @@ export function DashboardClient() {
     );
   }
 
-  const { user, progress } = current;
+  const { user, progress, review } = current;
   const goalPercent =
     progress.daily_goal_xp > 0
       ? Math.min(
@@ -201,7 +219,7 @@ export function DashboardClient() {
                 </span>
                 <span>
                   <span className="block text-[8px] leading-none font-extrabold tracking-[0.1em] text-coral-deep/80 uppercase sm:text-[9px] sm:tracking-[0.14em]">
-                    Streak
+                    Hari beruntun
                   </span>
                   <span className="mt-1.5 block text-xs leading-none font-extrabold text-ink sm:text-sm">
                     {progress.streak.current_days} hari
@@ -212,6 +230,15 @@ export function DashboardClient() {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
+          <ButtonLink href="/review" className="rounded-2xl px-5">
+            <RotateCcw className="size-4" />
+            Ulangi kosakata
+            <span className="rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-extrabold">
+              {review.due_count > 0
+                ? `${review.due_count} perlu diulang`
+                : "Beres"}
+            </span>
+          </ButtonLink>
           <ButtonLink
             href="/catalog"
             variant="secondary"
@@ -220,6 +247,14 @@ export function DashboardClient() {
             <Compass className="size-4 text-grape" />
             Katalog kursus
             <ArrowUpRight className="size-4" />
+          </ButtonLink>
+          <ButtonLink
+            href="/settings"
+            variant="secondary"
+            className="rounded-2xl border-2 border-line bg-white px-4 text-ink"
+          >
+            <Settings className="size-4 text-grape" />
+            Pengaturan
           </ButtonLink>
         </div>
       </div>
@@ -245,7 +280,7 @@ export function DashboardClient() {
               <p className="mt-4 font-display text-6xl leading-none font-extrabold sm:text-7xl">
                 <NumberFlow value={progress.xp_today} locales="id-ID" />
                 <span className="ml-2 font-sans text-xl font-bold text-white/65 sm:text-2xl">
-                  / {progress.daily_goal_xp} XP
+                  / {progress.daily_goal_xp} poin
                 </span>
               </p>
             </div>
@@ -265,16 +300,16 @@ export function DashboardClient() {
           <p className="relative mt-3 text-sm leading-relaxed font-medium text-white/80">
             {remaining === 0
               ? "Target hari ini sudah tercapai. Pertahankan ritmenya!"
-              : `Kurang ${remaining} XP lagi untuk mencapai target hari ini.`}
+              : `Kurang ${remaining} poin lagi untuk mencapai target hari ini.`}
           </p>
           <div className="relative mt-5 flex flex-wrap gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-[11px] font-bold text-white/90">
               <Flame className="size-3.5 text-sun" />
-              Streak terpanjang {progress.streak.longest_days} hari
+              Terpanjang {progress.streak.longest_days} hari beruntun
             </span>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-[11px] font-bold text-white/90">
               <Sparkles className="size-3.5 text-lime" />
-              Total {progress.total_xp.toLocaleString("id-ID")} XP
+              Total {progress.total_xp.toLocaleString("id-ID")} poin
             </span>
           </div>
         </Card>
@@ -286,15 +321,15 @@ export function DashboardClient() {
               Catatan belajar
             </p>
             <span className="inline-flex items-center gap-1 rounded-full bg-paper px-2.5 py-1 text-[10px] font-extrabold text-ink-soft">
-              <Server className="size-3 text-grape" />
-              Dari server
+              <ShieldCheck className="size-3 text-grape" />
+              Sudah tercatat
             </span>
           </div>
           {[
             {
               icon: Sparkles,
-              label: "Total XP",
-              hint: "Dari pelajaran lulus",
+              label: "Total poin",
+              hint: "Dari pelajaran selesai",
               value: (
                 <NumberFlow value={progress.total_xp} locales="id-ID" />
               ),
@@ -303,14 +338,14 @@ export function DashboardClient() {
             {
               icon: Layers,
               label: "Level",
-              hint: "Naik seiring XP bertambah",
+              hint: "Naik seiring poin bertambah",
               value: <NumberFlow value={progress.level} locales="id-ID" />,
               tint: "bg-grape-soft text-grape",
             },
             {
               icon: Flame,
-              label: "Streak saat ini",
-              hint: `Terpanjang ${progress.streak.longest_days} hari`,
+              label: "Hari beruntun",
+              hint: `Terpanjang ${progress.streak.longest_days} hari beruntun`,
               value: (
                 <span className="inline-flex items-baseline gap-1">
                   <NumberFlow
@@ -366,6 +401,43 @@ export function DashboardClient() {
             );
           })}
         </dl>
+      </section>
+
+      <section
+        aria-label="Ringkasan ulangan kosakata"
+        className="clay-card mt-6 flex flex-col gap-4 rounded-[2rem] bg-[#f3f0ff] p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6"
+      >
+        <div className="flex items-start gap-4">
+          <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl border-2 border-grape/15 bg-white text-grape shadow-[0_3px_0_0_#d8d2f5]">
+            <RotateCcw className="size-5" />
+          </span>
+          <div>
+            <p className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[11px] font-extrabold text-grape-deep">
+              Ulangi kosakata · otomatis
+            </p>
+            <p className="mt-2 font-display text-2xl leading-tight font-extrabold text-ink">
+              {review.total_cards === 0
+                ? "Kumpulkan kosakata dari pelajaran"
+                : review.due_count > 0
+                  ? `${review.due_count} kartu siap diulang`
+                  : "Latihan kosakata hari ini selesai"}
+            </p>
+            <p className="mt-1 text-sm leading-relaxed text-ink-soft">
+              {review.total_cards === 0
+                ? "Selesaikan pelajaran yang punya kosakata, lalu kartunya muncul otomatis di sini."
+                : `${review.reviewed_today} dari ${review.daily_limit} kartu diulang hari ini · ${review.total_cards} total kartu${review.suspended_cards > 0 ? ` · ${review.suspended_cards} ditunda` : ""}.`}
+            </p>
+          </div>
+        </div>
+        <ButtonLink
+          href="/review"
+          className="shrink-0 rounded-2xl px-5"
+        >
+          {review.total_cards === 0
+            ? "Buka latihan kosakata"
+            : "Mulai ulangi"}
+          <ArrowRight className="size-4" />
+        </ButtonLink>
       </section>
 
       {progress.enrollments.length > 0 ? (
@@ -465,7 +537,7 @@ export function DashboardClient() {
           <EmptyState
             icon={BookOpen}
             title="Belum ada kursus"
-            description="Pilih satu kursus di katalog dan mulai pelajaran pertama. Progres, XP, dan streak akan muncul di sini."
+            description="Pilih satu kursus di katalog dan mulai pelajaran pertama. Progres, poin, dan hari beruntun akan muncul di sini."
             action={
               <ButtonLink href="/catalog" size="lg" className="rounded-2xl">
                 Buka katalog
@@ -598,7 +670,7 @@ function SignedOutState() {
           Kamu belum masuk
         </h1>
         <p className="mt-2 text-pretty text-sm leading-relaxed text-ink-soft">
-          Masuk untuk melihat progres, XP, dan streak belajarmu.
+          Masuk untuk melihat progres, poin, dan hari beruntun belajarmu.
         </p>
         <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:justify-center">
           <ButtonLink href="/login" size="lg" className="rounded-2xl sm:min-w-36">
@@ -617,7 +689,7 @@ function SignedOutState() {
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-paper px-2.5 py-1 text-[11px] font-bold text-ink-soft">
             <Flame className="size-3.5 text-coral-deep" />
-            XP & streak
+            Poin & hari beruntun
           </span>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-paper px-2.5 py-1 text-[11px] font-bold text-ink-soft">
             <BookOpen className="size-3.5 text-grape" />

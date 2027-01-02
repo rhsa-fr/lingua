@@ -28,6 +28,14 @@ const LANGUAGE_META: Record<string, LanguageMeta> = {
     glyphText: "text-[#0284c7]",
     progress: "bg-[#38bdf8]",
   },
+  ar: {
+    label: "Bahasa Arab",
+    glyph: "ع",
+    cover: "bg-[#dcfce7] text-[#14532d]",
+    chip: "bg-white/80 text-[#14532d]",
+    glyphText: "text-[#16a34a]",
+    progress: "bg-[#22c55e]",
+  },
 };
 
 const FALLBACK_LANGUAGE: LanguageMeta = {
@@ -46,6 +54,28 @@ export function languageMeta(
   const known = code ? LANGUAGE_META[code] : undefined;
   if (known) return known;
   return { ...FALLBACK_LANGUAGE, label: name ?? FALLBACK_LANGUAGE.label };
+}
+
+/** Text direction for a target language code, defaulting to `ltr`. */
+export function textDirectionFor(code: string | undefined): "ltr" | "rtl" {
+  if (!code) return "ltr";
+  return ["ar", "he", "fa", "ur", "ps", "yi"].includes(code) ? "rtl" : "ltr";
+}
+
+/** BCP-47 locale used by the browser speech synthesizer. */
+export function speechLocaleFor(code: string | undefined): string {
+  switch (code) {
+    case "ja":
+      return "ja-JP";
+    case "ko":
+      return "ko-KR";
+    case "ar":
+      return "ar-SA";
+    case "en":
+      return "en-US";
+    default:
+      return code ?? "id-ID";
+  }
 }
 
 /** Converts basis points (0..=10000) into a clamped whole percentage. */
@@ -69,9 +99,9 @@ export function statusLabel(status: string): string {
     case "active":
       return "Aktif";
     case "pending_verification":
-      return "Menunggu verifikasi";
+      return "Menunggu konfirmasi";
     case "suspended":
-      return "Ditangguhkan";
+      return "Dibekukan sementara";
     default:
       return status;
   }

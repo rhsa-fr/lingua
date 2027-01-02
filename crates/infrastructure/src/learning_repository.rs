@@ -10,8 +10,8 @@ use chrono::{DateTime, Utc};
 use lingua_application::AppError;
 use lingua_application::ports::{
     BlockRow, CourseRow, EnrollmentRow, ExerciseOptionRow, ExerciseRow, LanguageRow,
-    LearningRepository, LessonContentRow, LessonRow, PortFuture, SubmissionWrite, UnitRow,
-    UserStatsRow,
+    LearningRepository, LessonContentRow, LessonRow, PairItemRow, PortFuture, SubmissionWrite,
+    TokenItemRow, UnitRow, UserStatsRow, VocabularyItemRow,
 };
 use lingua_domain::gamification::Streak;
 use sqlx::Row as _;
@@ -104,6 +104,94 @@ fn accepted_texts(config: &serde_json::Value) -> Vec<String> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+fn string_list(value: Option<&serde_json::Value>) -> Vec<String> {
+    value
+        .and_then(serde_json::Value::as_array)
+        .map(|values| {
+            values
+                .iter()
+                .filter_map(|value| value.as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn item_list(value: Option<&serde_json::Value>) -> Vec<(String, String)> {
+    value
+        .and_then(serde_json::Value::as_array)
+        .map(|values| {
+            values
+                .iter()
+                .filter_map(|item| {
+                    let id = item.get("id")?.as_str()?.to_owned();
+                    let label = item.get("label")?.as_str()?.to_owned();
+                    Some((id, label))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn token_items(config: &serde_json::Value) -> Vec<TokenItemRow> {
+    item_list(config.get("tokens"))
+        .into_iter()
+        .map(|(id, label)| TokenItemRow { id, label })
+        .collect()
+}
+
+fn pair_items(config: &serde_json::Value, key: &str) -> Vec<PairItemRow> {
+    item_list(config.get(key))
+        .into_iter()
+        .map(|(id, label)| PairItemRow { id, label })
+        .collect()
+}
+
+fn correct_pairs(config: &serde_json::Value) -> Vec<(String, String)> {
+    config
+        .get("pairs")
+        .and_then(serde_json::Value::as_array)
+        .map(|pairs| {
+            pairs
+                .iter()
+                .filter_map(|pair| {
+                    let parts = pair.as_array()?;
+                    if parts.len() != 2 {
+                        return None;
+                    }
+                    Some((parts[0].as_str()?.to_owned(), parts[1].as_str()?.to_owned()))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn block_entry_ids(payload: &serde_json::Value) -> Vec<Uuid> {
+    payload
+        .get("entry_ids")
+        .and_then(serde_json::Value::as_array)
+        .map(|ids| {
+            ids.iter()
+                .filter_map(|raw| raw.as_str().and_then(|value| Uuid::parse_str(value).ok()))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn vocabulary_item_from_row(row: &PgRow) -> Result<VocabularyItemRow, AppError> {
+    Ok(VocabularyItemRow {
+        id: row.try_get("id").map_err(map_sqlx_error)?,
+        term: row.try_get("term").map_err(map_sqlx_error)?,
+        reading: row.try_get("reading").map_err(map_sqlx_error)?,
+        romanization: row.try_get("romanization").map_err(map_sqlx_error)?,
+        part_of_speech: row.try_get("part_of_speech").map_err(map_sqlx_error)?,
+        definition: row.try_get("definition").map_err(map_sqlx_error)?,
+        definition_locale: row.try_get("definition_locale").map_err(map_sqlx_error)?,
+        example_sentence: row.try_get("example_sentence").map_err(map_sqlx_error)?,
+        example_translation: row.try_get("example_translation").map_err(map_sqlx_error)?,
+        illustration_key: row.try_get("illustration_key").map_err(map_sqlx_error)?,
+    })
 }
 
 impl LearningRepository for PgLearningRepository {
@@ -223,10 +311,12 @@ impl LearningRepository for PgLearningRepository {
         Box::pin(async move {
             let lesson = sqlx::query(
                 "SELECT l.id, l.title AS lesson_title, l.estimated_minutes, \
-                        l.current_version_id, u.course_id, v.title AS version_title, v.summary \
+                        l.current_version_id, u.course_id, v.title AS version_title, v.summary, \
+                        lang.code AS language_code, lang.text_direction \
                  FROM lessons l \
                  JOIN lesson_versions v ON v.id = l.current_version_id AND v.lesson_id = l.id \
                  JOIN units u ON u.id = l.unit_id \
+                 JOIN languages lang ON lang.id = l.language_id \
                  WHERE l.id = $1 AND l.status = 'published' AND l.deleted_at IS NULL",
             )
             .bind(lesson_id)
@@ -248,20 +338,56 @@ impl LearningRepository for PgLearningRepository {
             .fetch_all(&pool)
             .await
             .map_err(map_sqlx_error)?;
-            let blocks = block_rows
-                .iter()
-                .map(|row| {
-                    let payload: serde_json::Value =
-                        row.try_get("payload").map_err(map_sqlx_error)?;
-                    Ok(BlockRow {
-                        block_type: row.try_get("block_type").map_err(map_sqlx_error)?,
-                        text: payload
-                            .get("text")
-                            .and_then(serde_json::Value::as_str)
-                            .map(str::to_owned),
-                    })
-                })
-                .collect::<Result<Vec<_>, AppError>>()?;
+            let mut blocks = Vec::with_capacity(block_rows.len());
+            let mut per_block_entry_ids: Vec<Vec<Uuid>> = Vec::with_capacity(block_rows.len());
+            let mut vocabulary_entry_ids: Vec<Uuid> = Vec::new();
+            for row in &block_rows {
+                let payload: serde_json::Value = row.try_get("payload").map_err(map_sqlx_error)?;
+                let entry_ids = block_entry_ids(&payload);
+                for id in &entry_ids {
+                    if !vocabulary_entry_ids.contains(id) {
+                        vocabulary_entry_ids.push(*id);
+                    }
+                }
+                blocks.push(BlockRow {
+                    block_type: row.try_get("block_type").map_err(map_sqlx_error)?,
+                    text: payload
+                        .get("text")
+                        .and_then(serde_json::Value::as_str)
+                        .map(str::to_owned),
+                    illustration_key: payload
+                        .get("illustration_key")
+                        .and_then(serde_json::Value::as_str)
+                        .map(str::to_owned),
+                    vocabulary: Vec::new(),
+                });
+                per_block_entry_ids.push(entry_ids);
+            }
+
+            if !vocabulary_entry_ids.is_empty() {
+                let vocabulary_rows = sqlx::query(
+                    "SELECT id, term, reading, romanization, part_of_speech, definition, \
+                            definition_locale, example_sentence, example_translation, \
+                            illustration_key \
+                     FROM vocabulary_entries \
+                     WHERE id = ANY($1) AND deleted_at IS NULL",
+                )
+                .bind(&vocabulary_entry_ids)
+                .fetch_all(&pool)
+                .await
+                .map_err(map_sqlx_error)?;
+                let mut vocabulary: BTreeMap<Uuid, VocabularyItemRow> = BTreeMap::new();
+                for row in &vocabulary_rows {
+                    let item = vocabulary_item_from_row(row)?;
+                    vocabulary.insert(item.id, item);
+                }
+                for (block, entry_ids) in blocks.iter_mut().zip(per_block_entry_ids.iter()) {
+                    block.vocabulary = entry_ids
+                        .iter()
+                        .filter_map(|id| vocabulary.get(id).cloned())
+                        .collect();
+                }
+            }
 
             let exercise_rows = sqlx::query(
                 "SELECT e.id, e.exercise_type, e.prompt, e.points, e.config, \
@@ -297,6 +423,11 @@ impl LearningRepository for PgLearningRepository {
                         options: Vec::new(),
                         correct_option: None,
                         accepted_texts: accepted_texts(&config),
+                        tokens: token_items(&config),
+                        pairs_left: pair_items(&config, "left"),
+                        pairs_right: pair_items(&config, "right"),
+                        correct_tokens: string_list(config.get("correct_order")),
+                        correct_pairs: correct_pairs(&config),
                     });
                     order.push(exercise_id);
                 }
@@ -332,9 +463,12 @@ impl LearningRepository for PgLearningRepository {
                         .max(0),
                 )
                 .unwrap_or(0),
+                language_code: lesson.try_get("language_code").map_err(map_sqlx_error)?,
+                text_direction: lesson.try_get("text_direction").map_err(map_sqlx_error)?,
                 version_id,
                 blocks,
                 exercises,
+                vocabulary_entry_ids,
             }))
         })
     }
@@ -748,7 +882,60 @@ impl LearningRepository for PgLearningRepository {
             .await
             .map_err(map_sqlx_error)?;
 
+            // Completing a lesson seeds SM-2 cards for its vocabulary list.
+            // Idempotent: repeated completions refresh last_seen_at only.
+            for entry_id in &submission.vocabulary_entry_ids {
+                sqlx::query(
+                    "WITH entry AS ( \
+                       SELECT id, language_id FROM vocabulary_entries \
+                       WHERE id = $1 AND deleted_at IS NULL \
+                     ), uv AS ( \
+                       INSERT INTO user_vocabulary \
+                         (id, user_id, vocabulary_entry_id, language_id, source, \
+                          first_seen_at, last_seen_at) \
+                       SELECT $2, $3, entry.id, entry.language_id, 'lesson', now(), now() \
+                       FROM entry \
+                       ON CONFLICT (user_id, vocabulary_entry_id) WHERE deleted_at IS NULL \
+                       DO UPDATE SET last_seen_at = now() \
+                       RETURNING id \
+                     ), card AS ( \
+                       INSERT INTO review_cards (id, user_vocabulary_id, user_id, due_at) \
+                       SELECT $4, uv.id, $3, now() FROM uv \
+                       ON CONFLICT (user_vocabulary_id) DO NOTHING \
+                       RETURNING id, due_at \
+                     ) \
+                     INSERT INTO review_schedules \
+                       (id, review_card_id, user_id, due_date, due_at) \
+                     SELECT $5, card.id, $3, (card.due_at AT TIME ZONE 'UTC')::date, card.due_at \
+                     FROM card \
+                     ON CONFLICT (review_card_id, due_date) DO NOTHING",
+                )
+                .bind(entry_id)
+                .bind(Uuid::now_v7())
+                .bind(submission.user_id)
+                .bind(Uuid::now_v7())
+                .bind(Uuid::now_v7())
+                .execute(&mut *tx)
+                .await
+                .map_err(map_sqlx_error)?;
+            }
+
             tx.commit().await.map_err(map_sqlx_error)
+        })
+    }
+
+    fn user_timezone(&self, user_id: Uuid) -> PortFuture<'_, String> {
+        let pool = self.pool.clone();
+        Box::pin(async move {
+            let row = sqlx::query(
+                "SELECT COALESCE((SELECT timezone FROM user_preferences WHERE user_id = $1), \
+                                 'Asia/Jakarta') AS timezone",
+            )
+            .bind(user_id)
+            .fetch_one(&pool)
+            .await
+            .map_err(map_sqlx_error)?;
+            row.try_get("timezone").map_err(map_sqlx_error)
         })
     }
 }

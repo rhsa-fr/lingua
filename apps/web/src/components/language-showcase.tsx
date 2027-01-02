@@ -26,7 +26,9 @@ interface ShowcaseState {
 }
 
 function directionLabel(direction: string): string {
-  return direction.toLowerCase() === "rtl" ? "RTL" : "LTR";
+  return direction.toLowerCase() === "rtl"
+    ? "Tulisan kanan ke kiri"
+    : "Tulisan kiri ke kanan";
 }
 
 export function LanguageShowcase() {
@@ -166,9 +168,6 @@ export function LanguageShowcase() {
               </span>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="rounded-full bg-grape-soft px-2.5 py-0.5 text-[11px] font-extrabold tracking-wide text-grape-deep uppercase">
-                    {language.code}
-                  </span>
                   <span className="rounded-full bg-paper px-2.5 py-0.5 text-[11px] font-bold text-ink-soft">
                     {directionLabel(language.text_direction)}
                   </span>

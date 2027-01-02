@@ -45,6 +45,22 @@ export function MascotScene({ className }: { className?: string }) {
       </div>
 
       <div
+        className="animate-float absolute top-5 right-10 z-10 hidden rounded-2xl border-2 border-line bg-white px-3 py-1.5 text-ink shadow-[0_4px_0_0_#e6e1f9] sm:block"
+        style={{ animationDelay: "1.5s" }}
+      >
+        <p
+          className="font-display text-base leading-none font-extrabold"
+          lang="ar"
+          dir="rtl"
+        >
+          مرحبا
+        </p>
+        <p className="mt-0.5 text-[9px] font-bold text-ink-soft">
+          Halo · Bahasa Arab
+        </p>
+      </div>
+
+      <div
         className="animate-float-slow absolute top-24 right-0 z-10 rounded-2xl border-2 border-ink/10 bg-sun px-3.5 py-2 text-ink shadow-[0_4px_0_0_#d9a300] sm:top-28"
         style={{ animationDelay: "1.1s" }}
       >
@@ -67,7 +83,7 @@ export function MascotScene({ className }: { className?: string }) {
           <div>
             <p className="text-xs leading-none font-extrabold">Benar!</p>
             <p className="mt-0.5 text-[10px] font-bold text-grape-deep">
-              +10 XP
+              +10 poin
             </p>
           </div>
         </div>
@@ -82,7 +98,7 @@ export function MascotScene({ className }: { className?: string }) {
             <Flame className="size-3.5" />
           </span>
           <div>
-            <p className="text-[10px] font-bold text-ink-soft">Streak harian</p>
+            <p className="text-[10px] font-bold text-ink-soft">Hari beruntun</p>
             <p className="font-display text-base leading-none font-extrabold">
               Terjaga
             </p>

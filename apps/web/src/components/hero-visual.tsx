@@ -44,7 +44,11 @@ export function HeroVisual() {
           </div>
 
           <p className="mt-4 font-display text-[1.65rem] leading-tight font-extrabold sm:text-3xl">
-            Apa arti <span className="text-grape">こんにちは</span>?
+            Apa arti{" "}
+            <span className="text-grape" lang="ja">
+              こんにちは
+            </span>
+            ?
           </p>
 
           <div className="mt-4 grid gap-2.5">
@@ -68,10 +72,10 @@ export function HeroVisual() {
           <div className="mt-4 flex items-center justify-between rounded-2xl bg-grape-soft px-4 py-2.5">
             <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-grape-deep">
               <Sparkles className="size-3.5" />
-              +10 XP
+              +10 poin
             </span>
             <span className="text-xs font-bold text-ink-soft">
-              Penilaian di server
+              Penilaian adil
             </span>
           </div>
         </motion.div>
@@ -87,13 +91,30 @@ export function HeroVisual() {
             </span>
             <div>
               <p className="text-[11px] font-bold text-ink-soft">
-                Streak harian
+                Hari beruntun
               </p>
               <p className="font-display text-lg leading-none font-extrabold">
                 Terjaga
               </p>
             </div>
           </div>
+        </motion.div>
+
+        <motion.div
+          className="absolute -bottom-6 -left-2 z-10 hidden w-max -rotate-2 rounded-2xl border-2 border-line bg-white px-3.5 py-2 text-center text-ink shadow-[0_5px_0_0_#e6e1f9] sm:block"
+          animate={reduceMotion ? undefined : { y: [0, 7, 0] }}
+          transition={{ duration: 6, repeat: Infinity, ease: "easeInOut", delay: 1.2 }}
+        >
+          <p
+            className="font-display text-lg leading-none font-extrabold"
+            lang="ar"
+            dir="rtl"
+          >
+            مرحبا
+          </p>
+          <p className="mt-1 text-[10px] font-bold text-ink-soft">
+            Halo · Bahasa Arab
+          </p>
         </motion.div>
 
         <motion.div

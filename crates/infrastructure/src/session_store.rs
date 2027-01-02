@@ -256,6 +256,43 @@ impl SessionStore for PgSessionStore {
         })
     }
 
+    fn revoke_user_sessions(
+        &self,
+        user_id: Uuid,
+        except_session_id: Option<Uuid>,
+        reason: &'static str,
+        now: DateTime<Utc>,
+    ) -> PortFuture<'_, ()> {
+        let pool = self.pool.clone();
+        Box::pin(async move {
+            let mut tx = pool.begin().await.map_err(map_sqlx_error)?;
+            sqlx::query(
+                "UPDATE sessions SET revoked_at = $3, revoke_reason = $4 \
+                 WHERE user_id = $1 AND revoked_at IS NULL \
+                   AND ($2::uuid IS NULL OR id <> $2)",
+            )
+            .bind(user_id)
+            .bind(except_session_id)
+            .bind(now)
+            .bind(reason)
+            .execute(&mut *tx)
+            .await
+            .map_err(map_sqlx_error)?;
+            sqlx::query(
+                "UPDATE refresh_tokens SET revoked_at = $3 \
+                 WHERE user_id = $1 AND revoked_at IS NULL \
+                   AND ($2::uuid IS NULL OR session_id IS DISTINCT FROM $2)",
+            )
+            .bind(user_id)
+            .bind(except_session_id)
+            .bind(now)
+            .execute(&mut *tx)
+            .await
+            .map_err(map_sqlx_error)?;
+            tx.commit().await.map_err(map_sqlx_error)
+        })
+    }
+
     fn session_id_for_access_token(&self, access_token: &str) -> PortFuture<'_, Option<Uuid>> {
         let pool = self.pool.clone();
         let token_hash = hash_token(access_token);

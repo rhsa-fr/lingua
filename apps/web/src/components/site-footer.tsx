@@ -9,6 +9,8 @@ import {
   ListChecks,
   LogIn,
   PenLine,
+  RotateCcw,
+  Settings,
   ShieldCheck,
   Smartphone,
   Sparkles,
@@ -42,13 +44,14 @@ const LINK_GROUPS: { title: string; links: FooterLink[] }[] = [
       { href: "/#bahasa", label: "Bahasa tersedia", icon: Globe2 },
       { href: "/#kursus", label: "Kursus terbit", icon: Layers },
       { href: "/dashboard", label: "Progres saya", icon: Flame },
+      { href: "/review", label: "Ulangi kosakata", icon: RotateCcw },
     ],
   },
 ];
 
 const FOOTER_BADGES = [
-  { icon: ShieldCheck, label: "Penilaian di server" },
-  { icon: Flame, label: "XP & streak tersimpan" },
+  { icon: ShieldCheck, label: "Penilaian adil" },
+  { icon: Flame, label: "Poin & hari beruntun tersimpan" },
   { icon: Smartphone, label: "Nyaman di ponsel" },
 ];
 
@@ -73,8 +76,8 @@ export function SiteFooter() {
           <div className="sm:col-span-2 lg:col-span-1">
             <Brand onDark />
             <p className="mt-4 max-w-sm text-sm leading-relaxed text-white/70">
-              Belajar bahasa dengan ritme sendiri — latihan singkat, XP yang
-              terkumpul, dan streak yang tercatat.
+              Belajar bahasa dengan ritme sendiri — latihan singkat, poin yang
+              terkumpul, dan hari beruntun yang tercatat.
             </p>
             <div className="mt-5 flex flex-wrap gap-2">
               {FOOTER_BADGES.map((badge) => {
@@ -135,6 +138,13 @@ export function SiteFooter() {
                 <UserPlus className="size-4 text-white/45" />
                 Daftar akun baru
               </Link>
+              <Link
+                href="/settings"
+                className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-white/70 transition-colors hover:text-lime focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-lime/40 sm:min-h-9"
+              >
+                <Settings className="size-4 text-white/45" />
+                Pengaturan akun
+              </Link>
             </div>
 
             <div className="mt-5 rounded-[1.5rem] border-2 border-white/10 bg-white/[0.07] p-4">
@@ -143,7 +153,8 @@ export function SiteFooter() {
                 Mulai dari satu pelajaran
               </p>
               <p className="mt-1.5 text-sm leading-relaxed text-white/70">
-                Buat akun untuk menyimpan XP, streak, dan progres kursusmu.
+                Buat akun untuk menyimpan poin, hari beruntun, dan progres
+                kursusmu.
               </p>
               <ButtonLink
                 href="/register"

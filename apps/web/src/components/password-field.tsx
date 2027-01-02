@@ -5,11 +5,11 @@ import { Eye, EyeOff, KeyRound } from "lucide-react";
 import { Description, Input, Label, TextField } from "@heroui/react";
 
 export function PasswordField({
-  label = "Password",
+  label = "Kata sandi",
   value,
   onChange,
   autoComplete,
-  placeholder = "Masukkan password",
+  placeholder = "Masukkan kata sandi",
   description,
   minLength,
   name = "password",
@@ -48,7 +48,7 @@ export function PasswordField({
         <button
           type="button"
           onClick={() => setVisible((current) => !current)}
-          aria-label={visible ? "Sembunyikan password" : "Tampilkan password"}
+          aria-label={visible ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
           aria-pressed={visible}
           className="absolute top-1/2 right-1.5 flex size-9 -translate-y-1/2 items-center justify-center rounded-xl text-ink-soft transition-colors hover:bg-grape-soft hover:text-ink focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-grape/30"
         >

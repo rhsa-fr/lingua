@@ -77,6 +77,21 @@ export function LandingCta() {
           </div>
 
           <div aria-hidden="true" className="relative hidden h-64 lg:block">
+            <div
+              className="animate-float-slow absolute top-1 left-0 z-10 w-max -rotate-3 rounded-2xl border-2 border-line bg-white px-3.5 py-2 text-ink shadow-[0_4px_0_0_#e6e1f9]"
+              style={{ animationDelay: "0.6s" }}
+            >
+              <p
+                className="font-display text-lg leading-none font-extrabold"
+                lang="ar"
+                dir="rtl"
+              >
+                مرحبا
+              </p>
+              <p className="mt-0.5 text-[10px] font-bold text-ink-soft">
+                Halo · Bahasa Arab
+              </p>
+            </div>
             <div className="animate-float absolute top-0 right-8 w-60 rotate-3 rounded-3xl border-2 border-line bg-white p-5 text-ink shadow-[0_6px_0_0_rgba(31,27,78,0.25)]">
               <div className="flex items-center justify-between gap-2">
                 <span className="rounded-full bg-coral-soft px-2.5 py-1 text-[10px] font-extrabold text-coral-deep">
@@ -86,7 +101,10 @@ export function LandingCta() {
                   Benar
                 </span>
               </div>
-              <p className="mt-3 font-display text-4xl leading-none font-extrabold">
+              <p
+                className="mt-3 font-display text-4xl leading-none font-extrabold"
+                lang="ja"
+              >
                 こんにちは
               </p>
               <p className="mt-2 inline-flex items-center gap-1.5 text-sm font-bold text-ink-soft">
@@ -100,7 +118,7 @@ export function LandingCta() {
                   Bahasa Korea
                 </span>
                 <span className="rounded-full bg-ink px-2.5 py-1 text-[10px] font-extrabold text-lime">
-                  +10 XP
+                  +10 poin
                 </span>
               </div>
               <p className="mt-3 font-display text-4xl leading-none font-extrabold" lang="ko">

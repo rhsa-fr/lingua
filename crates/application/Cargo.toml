@@ -9,9 +9,12 @@ description = "Application layer: use cases and ports (traits) implemented by in
 [dependencies]
 lingua-domain = { workspace = true }
 lingua-learning-engine = { workspace = true }
+lingua-spaced-repetition = { workspace = true }
 thiserror = { workspace = true }
 chrono = { workspace = true }
+chrono-tz = { workspace = true }
 uuid = { workspace = true }
+rand = { workspace = true }
 sha2 = { workspace = true }
 serde_json = { workspace = true }
 

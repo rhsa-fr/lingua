@@ -69,7 +69,7 @@ Host referensi adalah **Windows 11**, dan toolchain standard-nya **rusak**. Deta
 | Linker MinGW `ld` gagal pada path berspasi | `.cargo/config.toml` memaksa `linker = "rust-lld"`. **Jangan hapus baris itu.** |
 | Visual Studio Build Tools tidak terpasang | Jangan menambah dependency yang butuh MSVC/`vswhere`. |
 | `dx` (Dioxus CLI) diinstal via cargo | Hanya untuk rencana admin/mobile; jalankan dengan toolchain GNU, versi `=0.7.10`. Frontend web tidak memakai `dx`. |
-| Node.js 20+ dan npm tersedia | Dipakai `apps/web` (Next.js); jalankan `npm run lint`, `npm run typecheck`, `npm run build` di `apps/web`. |
+| Node.js 20+ dan npm tersedia | Dipakai `apps/web` (Next.js); jalankan `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` di `apps/web`. |
 | Docker daemon bisa mati | DB dev saat ini lewat **Laragon PostgreSQL 17.12** di `127.0.0.1:5432`. Docker Desktop/WSL tetap opsi untuk infra; fallback WSL2 Ubuntu. |
 | iOS **tidak bisa** dibangun di host ini | Jangan mengklaim iOS build lokal. Validasi di CI `macos-14`. |
 | PostgreSQL native tersedia via Laragon | DB dev `lingua` dan DB test `lingua_test` memakai port 5432 (role `lingua`); bukan SQLite. |
@@ -159,6 +159,7 @@ Sebelum menambah crate baru, cek: (1) masih aktif, (2) kompatibel Rust 1.100 (da
 - Komponen berada di `apps/web/src/components`; primitif UI dari `@heroui/react` (Button, Card, Chip, TextField, ProgressBar, Skeleton) dengan token/kelas kustom di `src/app/globals.css`; util `cn` dari `@/lib/utils`. Jangan menambah kembali shadcn/ui atau folder `src/components/ui`.
 - Animasi memakai `motion/react` (dibungkus `MotionConfig reducedMotion="user"`), angka animasi `@number-flow/react`, toast `sonner`, dan confetti `canvas-confetti` hanya saat pelajaran lulus (dimuat dinamis bila `prefers-reduced-motion` bukan `reduce`). Ilustrasi dibuat sebagai SVG inline di `src/components` (tanpa aset/hotlink eksternal).
 - Data dari backend hanya lewat `src/lib/api.ts` → endpoint `/api/v1` — **jangan** query DB, menyalin aturan penilaian/XP/streak ke klien, atau memakai data dummy.
+- Copy UI pembelajar di luar konten pelajaran memakai bahasa Indonesia sehari-hari; jangan menampilkan istilah developer (`server`, `backend`, `SM-2`, `SRS`, `XP`, `streak`, `review`, `password`, `due`, `kuota`, `RTL`/`LTR`) di teks yang dilihat pengguna. Identifier kode/DTO tetap Inggris. Glossary ada di `docs/05-frontend/web-architecture.md`.
 - DTO dicerminkan di `src/lib/types.ts` dan harus disinkronkan dengan `crates/api-contracts/src/lib.rs`; ubah keduanya di commit yang sama.
 - Browser-only API (mis. `localStorage`) hanya di sisi client; sesi saat ini memakai `localStorage` (lihat `src/lib/session-store.ts`), hardening cookie HttpOnly dicatat di ADR-0002.
 - Aksesibilitas: semantic HTML, label form, focus ring terlihat, target sentuh ≥ 44px di mobile, kontras ≥ 4.5:1. Hormati `prefers-reduced-motion`.
@@ -212,8 +213,13 @@ cargo test --workspace
 cd apps/web
 npm run lint
 npm run typecheck
+npm test
 npm run build
 ```
+
+E2E browser Playwright (`npm run test:e2e`) dijalankan lokal sebelum merge bila
+stack API `:8080` + web `:8081` + seed dev tersedia (lihat
+`docs/10-devops/development-setup.md` §5); E2E belum masuk CI.
 
 `apps/web` bukan lagi anggota workspace Cargo; tidak ada `dx build` untuk web learner. Perintah build per-platform lain didokumentasikan di `docs/10-devops/ci-cd.md`.
 
@@ -248,35 +254,53 @@ npm run build
 - Phase 0 (audit) — **selesai**, lihat `docs/00-discovery/01-repository-audit.md`.
 - Phase 1 (dokumentasi) — sedang berjalan. Dokumen yang sudah ada: audit, PRD,
   product vision, persona, user journey, system/domain/deployment architecture,
-  technology stack, folder structure, database design, ADR-0001, ADR-0002. Rincian
-  per file ada di `docs/README.md` §3.
-- Phase 2 (implementasi) — **dimulai sebagai vertical slice tipis**, bukan fitur utuh.
+  technology stack, folder structure, database design, api-reference,
+  web-architecture, development-setup, ci-cd, content-sources, ADR-0001,
+  ADR-0002, ADR-0008, ADR-0009, ADR-0010. Rincian per file ada di `docs/README.md` §3.
+- Phase 2 (implementasi) — vertical slice akun + katalog + lesson + progress +
+  review SRS berjalan dengan 3 bahasa (Jepang, Korea, Arab) dan ilustrasi SVG lokal;
+  admin/CMS dan mobile belum.
 
 ### Yang benar-benar ada di repository sekarang
 
 | Area | Isi | Status |
 | --- | --- | --- |
 | `crates/domain` | `identity`, `value`, `ids`, `learning`, `progress`, `review`, `content`, `catalog`, `gamification` | Aturan bisnis + unit test |
-| `crates/application` | use case auth, catalog, learning; port (`UserRepository`, `LearningRepository`, `Clock`, …), `AppError` | Kontrak + adapter |
+| `crates/application` | use case auth (verifikasi/reset/lupa password, rate limit, ganti password), profil/preferensi, catalog, learning, review; port (`UserRepository`, `LearningRepository`, `ProfileRepository`, `ReviewRepository`, `EmailSender`, `RateLimiter`, `Clock`, …), `AppError`, `time::local_day` | Kontrak + adapter |
 | `crates/authentication` | Argon2id hash/verify via `spawn_blocking`, `needs_rehash` | Selesai + test |
 | `crates/authorization` | Permission, role seed, `Principal::can` | Selesai + test |
-| `crates/learning-engine` | Grading jawaban (choice/text/tokens/pairs/audio) | Selesai + test |
+| `crates/learning-engine` | Grading jawaban choice/`order_tokens`/`match_pairs`/audio | Selesai + test |
 | `crates/spaced-repetition` | SM-2 baseline di balik trait `Scheduler` | Selesai + test |
 | `crates/localization` | Parsing/normalisasi locale BCP-47, format tanggal | Selesai + test |
-| `crates/api-contracts` | DTO auth, katalog, lesson, attempt, progress + `Page<T>` | Berisi endpoint yang berjalan |
-| `crates/infrastructure` | Adapter PostgreSQL: pool + migrator, `PgUserRepository`, `PgSessionStore`, `PgLearningRepository`, `Argon2PasswordHasher`, token hashing | Teruji terhadap PostgreSQL nyata |
-| `apps/api-server` | Router Axum + CORS, config, `ApiError`/Problem Details, health/ready, OpenAPI, auth, katalog, lesson attempt, progress | Berjalan; diuji `api_surface.rs`, `auth_db.rs`, `learning_db.rs` |
-| `apps/web` | Next.js 16.5.3 (App Router, React 19.3.1, TypeScript, Tailwind 4, HeroUI v3, motion, NumberFlow, sonner, canvas-confetti): landing, register, login, katalog, detail kursus, lesson player, dashboard progres | `npm run lint`, `typecheck`, `build` lulus; lihat `docs/05-frontend/web-architecture.md` |
+| `crates/api-contracts` | DTO auth, profil, katalog, lesson (termasuk `tokens`/`pairs_left`/`pairs_right`, `vocabulary`, `illustration_key`, `language_code`, `text_direction`), attempt (`tokens`/`pairs`), review (dengan `illustration_key`/`text_direction`), progress + `Page<T>` | Berisi endpoint yang berjalan |
+| `crates/infrastructure` | Adapter PostgreSQL: `PgUserRepository`, `PgSessionStore`, `PgLearningRepository`, `PgProfileRepository`, `PgReviewRepository`, `PgRateLimiter`, `Argon2PasswordHasher`, token hashing; email `SmtpEmailSender` (lettre), `OutboxEmailSender`, `InMemoryEmailSender` | Teruji terhadap PostgreSQL nyata |
+| `apps/api-server` | Router Axum + CORS, config, `ApiError`/Problem Details, health/ready, OpenAPI, auth lengkap + rate limit/`Retry-After`, profil + ganti password, katalog, lesson attempt (`match_pairs`/`order_tokens`), progress, review (`summary`/`due`/`suspended`/`grade`/`suspend`/`resume`) | Berjalan; diuji `api_surface.rs`, `auth_db.rs`, `learning_db.rs`, `account_review_db.rs` |
+| `migrations/` | `0001_identity`, `0002_content`, `0003_progress`, `0004_account_vocabulary_review`, `0005_lesson_illustrations` (append-only) | Diterapkan lewat `sqlx::migrate!` |
+| `apps/web` | Next.js 16.5.3 (App Router, React 19.3.1, TypeScript, Tailwind 4, HeroUI v3, motion, NumberFlow, sonner, canvas-confetti): landing, register/login, konfirmasi email, lupa/reset kata sandi, katalog, detail kursus, lesson player (termasuk `order_tokens`/`match_pairs`, kartu kosakata terstruktur bergambar, catatan berilustrasi, tombol Dengarkan Web Speech API), Bahasa Arab RTL (`dir`/`lang`), halaman progres, ulangi kosakata bergambar, pengaturan profil + kata sandi, refresh single-flight, copy bahasa sehari-hari; test Vitest 4 file/32 test + E2E Playwright 7 test (copy, overflow 320/390/desktop, reduced-motion, RTL, lesson Jepang/Korea/Arab, kosakata) | `npm run lint`, `typecheck`, `test`, `build` lulus; E2E lulus lokal 2027-01-02; lihat `docs/05-frontend/web-architecture.md` |
+| CI | `.github/workflows/ci.yml`: job Rust + PostgreSQL 17 (`TEST_DATABASE_URL`) dan job web (lint/typecheck/test/build) | Tertulis; run pertama menunggu push ke GitHub |
 
 ### Yang belum ada (jangan diklaim sudah jadi)
 
-- Verifikasi email via SMTP belum tersambung ke endpoint; token verifikasi sudah
-  disimpan di database tetapi belum ada pengirim email.
-- Rate limiting login (counter Redis/Valkey) belum ada.
-- Endpoint admin, review/SRS, vocabulary, dan mobile belum ada.
-- Halaman web untuk review/SRS dan pengaturan profil belum ada.
+- Pengiriman email/reset berjalan sinkron tanpa outbox worker/retry; rate limit
+  auth dan lockout memakai PostgreSQL (`rate_limit_counters`), belum Redis/Valkey,
+  belum ada rate limit per IP, dan belum ada job pembersihan counter.
+- `new_cards_per_day` disimpan sebagai preferensi, tetapi belum memisahkan antrean
+  kartu baru vs review; `audio_autoplay` dan tema gelap baru disimpan, belum
+  diterapkan penuh di UI.
+- CRUD kosakata manual/impor, endpoint admin/CMS, dan endpoint mobile belum ada.
 - `apps/admin` dan `apps/mobile` belum ada.
-- Belum ada satu pun commit Git; seluruh isi repository masih untracked.
+- Pengucapan memakai Web Speech API di perangkat pembelajar; belum ada audio
+  server/rekaman maupun penilaian pengucapan. Materi baru dicek silang ke sumber
+  publik (lihat `docs/07-learning-engine/content-sources.md`) dan belum direview
+  penutur asli; belum ada impor dataset massal.
+- E2E Playwright belum masuk CI (butuh API + PostgreSQL + seed dev; dijalankan
+  lokal). QA browser otomatis (Playwright) 2027-01-02 mencakup halaman publik, auth,
+  progres, pengaturan, kosakata, lesson Arab RTL, Jepang, dan Korea pada
+  320/390/desktop; alur email outbox + verifikasi/reset kata sandi end-to-end dan
+  pemutaran suara di perangkat asli belum diotomasi.
+- Swagger `/docs` belum bisa dinonaktifkan lewat konfigurasi untuk produksi.
+- Fitur batch akun/review/latihan, konten 3 bahasa, dan ilustrasi di working tree
+  belum di-commit/di-push (baseline commit terakhir `07f77c7` adalah redesign web).
 
 Seed dev ada di `fixtures/seed_dev.sql` (akun demo `demo@lingua.local` /
 `lingua-demo-pass-2026`); jangan pernah dipakai di produksi.
@@ -298,6 +322,7 @@ Untuk `apps/web`:
 cd apps/web
 npm run lint
 npm run typecheck
+npm test
 npm run build
 ```
 

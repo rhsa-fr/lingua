@@ -3,14 +3,14 @@ import { ButtonLink } from "@/components/button-link";
 
 const FAQ_ITEMS = [
   {
-    question: "Apakah jawabanku dinilai di browser?",
+    question: "Apakah jawabanku dinilai dengan adil?",
     answer:
-      "Bukan. Setiap jawaban dikirim ke server Lingua dan dinilai di sana, jadi skor, XP, dan progres selalu berasal dari hasil yang sama.",
+      "Ya. Setiap jawaban diperiksa dengan cara yang sama, jadi skor, poin, dan progres selalu konsisten.",
   },
   {
     question: "Apa yang terjadi kalau skor belum mencapai 70%?",
     answer:
-      "Pelajaran belum dianggap selesai, tetapi XP yang kamu dapat tetap dicatat. Kamu bisa mengulang pelajaran yang sama sampai lulus.",
+      "Pelajaran belum dianggap selesai, tetapi poin yang kamu dapat tetap dicatat. Kamu bisa mengulang pelajaran yang sama sampai lulus.",
   },
   {
     question: "Apakah bisa belajar tanpa membuat akun?",
@@ -18,24 +18,29 @@ const FAQ_ITEMS = [
       "Kamu bisa membuka katalog dan melihat pelajaran. Untuk mengirim jawaban dan menyimpan progres, kamu perlu masuk ke akun terlebih dahulu.",
   },
   {
-    question: "Bagaimana XP dan streak dihitung?",
+    question: "Bagaimana poin dan hari beruntun dihitung?",
     answer:
-      "Keduanya dihitung server setelah pelajaran dikirim. Pelajaran yang lulus menambah XP dan memperbarui streak harianmu; ringkasannya ada di halaman Progres saya.",
+      "Keduanya dihitung otomatis setelah pelajaran selesai. Pelajaran yang lulus menambah poin dan memperbarui hari beruntunmu; ringkasannya ada di halaman Progres saya.",
   },
   {
     question: "Bahasa apa saja yang sudah tersedia?",
     answer:
-      "Saat ini katalog memuat Bahasa Jepang dan Bahasa Korea. Daftar terbaru selalu tampil di halaman katalog dan bagian bahasa di halaman ini.",
+      "Saat ini katalog memuat Bahasa Jepang, Bahasa Korea, dan Bahasa Arab. Daftar terbaru selalu tampil di halaman katalog dan bagian bahasa di halaman ini.",
+  },
+  {
+    question: "Apakah pelajaran punya ilustrasi dan audio?",
+    answer:
+      "Ya. Kosakata pelajaran dan kartu ulangan dilengkapi gambar, lalu tombol Dengarkan memutar pengucapan lewat suara perangkat bila didukung. Suara diproses di perangkat, bukan diunduh dari internet.",
   },
   {
     question: "Apakah latihan ucapan sudah dinilai otomatis?",
     answer:
-      "Belum. Latihan ucapan dicatat sebagai bagian dari proses belajar, sedangkan soal pilihan, isian, terjemahan, dan susun kalimat dinilai oleh server.",
+      "Belum. Latihan ucapan dicatat sebagai bagian dari proses belajar, sedangkan soal pilihan, isian, terjemahan, dan susun kalimat diperiksa dengan teliti.",
   },
   {
     question: "Apakah ada aplikasi Android atau iOS?",
     answer:
-      "Belum. Untuk saat ini Lingua bisa dibuka lewat browser, termasuk dari ponsel, dengan navigasi yang menyesuaikan layar kecil.",
+      "Belum. Untuk saat ini Lingua bisa dibuka di HP maupun komputer lewat web, dengan tampilan yang menyesuaikan layar kecil.",
   },
 ];
 
